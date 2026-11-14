@@ -39,6 +39,16 @@ TEXT_SUB = "#A3A3A3"      # 보조 텍스트
 TEXT_MUTED = "#6E6E6E"    # 흐린 텍스트
 ACCENT_WHITE = "#E5E5E5"  # 강조 버튼 배경
 
+# 집중 세션 · 일일 미션 · 업적
+FOCUS_PRESETS = (0, 25, 50, 90)  # 0 = 자유(스톱워치)
+FOCUS_TIERS = ((120, "💎 초집중"), (90, "👑 딥워크"), (50, "⚡ 몰입"), (25, "🔥 워밍업"), (0, "🌱 시동"))
+MISSIONS = (("check_in", "오늘 30분 순공", 10), ("focus_1", "집중 세션 25분 완주", 15), ("daily_goal", "일일 목표 달성", 25))
+ACHIEVEMENTS = (
+    ("first_hour", "누적 1시간"), ("streak_3", "3일 연속"), ("streak_7", "7일 연속"), ("streak_14", "14일 연속"),
+    ("streak_30", "30일 연속"), ("day_6h", "하루 6시간"), ("day_10h", "하루 10시간"),
+    ("battle_win_1", "라이벌전 첫 승"), ("tier_master", "Master 달성"),
+)
+
 # ==============================================================================
 # 랭크 시스템 (순공시간 min(분) 직결 · 8주 한 시즌 기준: 6,000 min(100h) Legendary / 11,000 min(183.3h) Legendary ★5)
 # ==============================================================================
@@ -429,6 +439,9 @@ class StudyTrackerApp:
         self.last_tick_time = None
         self.current_date_str = datetime.date.today().strftime("%Y-%m-%d")
         self.unsaved_sec_accum = 0.0
+        self.focus_preset_min = 0
+        self.session_elapsed_sec = 0.0
+        self.focus_done = False
 
         today = datetime.date.today()
         self.cal_year = today.year
@@ -503,6 +516,13 @@ class StudyTrackerApp:
             "rp_system_initialized": True,
             "settled_dates": {},
             "records": {},
+            "daily_quests": {},
+            "quest_rp": 0,
+            "weekly_goal_hours": 35,
+            "daily_notes": {},
+            "unlocked_achievements": [],
+            "daily_focus_sessions": {},
+            "focus_sessions_completed": 0,
         }
         if os.path.exists(DATA_FILE):
             try:
@@ -1256,7 +1276,7 @@ class StudyTrackerApp:
             running_rp += d_rp
             settled[ds] = {"study_mins": actual_m, "goal_mins": goal_m, "delta_rp": d_rp}
 
-        self.data["rp_bonus"] = self._battle_net_rp() + settled_sum
+        self.data["rp_bonus"] = self._battle_net_rp() + settled_sum + int(self.data.get("quest_rp", 0))
         self.data["total_exp"] = self.get_season_minutes()
 
     def _resync_settled_date(self, date_str: str) -> int:
@@ -2240,6 +2260,7 @@ class StudyTrackerApp:
             command=self.toggle_stopwatch,
         )
         self.start_btn.pack(side="left", fill="x", expand=True)
+        self.build_motivation_widgets(top_box)
 
         # 2) 하단 랭크 & 진행 게이지 (먼저 side="bottom"으로 배치하여 절대 바닥에 잘리지 않게 보장!)
         char_info_frame = tk.Frame(self.left_panel, bg=BG_PANEL)
@@ -2365,6 +2386,212 @@ class StudyTrackerApp:
         )
         self.char_canvas.pack(fill="both", expand=True)
         self.char_canvas.bind("<Button-1>", lambda e: self.open_tier_guide_dialog())
+
+    # ==========================================================================
+    # 집중 세션 · 일일 미션 · 한 줄 다짐 · 업적
+    # ==========================================================================
+    def _small_btn(self, parent, text, cmd, **kw):
+        return tk.Button(parent, text=text, font=("맑은 고딕", 9), bg=kw.pop("bg", BG_BTN), fg=kw.pop("fg", TEXT_SUB),
+                         activebackground=BG_BTN_HOVER, activeforeground=TEXT_MAIN, relief="flat",
+                         padx=self.S(kw.pop("padx", 8)), pady=self.S(2), cursor="hand2", command=cmd, **kw)
+
+    def build_motivation_widgets(self, parent):
+        note_row = tk.Frame(parent, bg=BG_PANEL)
+        note_row.pack(fill="x", pady=(self.S(8), 0))
+        self.note_chk_lbl = tk.Label(note_row, text="[ ]", font=("Consolas", 11, "bold"), bg=BG_PANEL, fg=TEXT_SUB, cursor="hand2")
+        self.note_chk_lbl.pack(side="left")
+        self.note_chk_lbl.bind("<Button-1>", lambda e: self.toggle_daily_note_done())
+        self.note_txt_lbl = tk.Label(note_row, text="", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, anchor="w", cursor="hand2")
+        self.note_txt_lbl.pack(side="left", fill="x", expand=True, padx=(self.S(6), 0))
+        self.note_txt_lbl.bind("<Button-1>", lambda e: self.edit_daily_note())
+
+        preset_row = tk.Frame(parent, bg=BG_PANEL)
+        preset_row.pack(fill="x", pady=(self.S(8), 0))
+        self.preset_btns = {}
+        for m in FOCUS_PRESETS:
+            b = self._small_btn(preset_row, "자유" if m == 0 else f"{m}m", lambda m=m: self.set_focus_preset(m))
+            b.pack(side="left", expand=True, fill="x", padx=(0, self.S(4)))
+            self.preset_btns[m] = b
+        self.focus_lbl = tk.Label(parent, text="", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, anchor="w")
+        self.focus_lbl.pack(fill="x", pady=(self.S(4), 0))
+
+        self.mission_btn = self._small_btn(parent, "", self.open_missions_dialog, fg=TEXT_MAIN)
+        self.mission_btn.pack(fill="x", pady=(self.S(6), 0))
+
+    def set_focus_preset(self, minutes: int):
+        self.focus_preset_min = minutes
+        self.session_elapsed_sec, self.focus_done = 0.0, False
+        self.refresh_motivation_ui()
+
+    def _tick_focus(self, delta: float):
+        self.session_elapsed_sec += delta
+        if self.focus_done or self.session_elapsed_sec < (self.focus_preset_min or 25) * 60:
+            return
+        self.focus_done = True  # 한 번의 실행(run)당 1회만 집계
+        fs = self.data.setdefault("daily_focus_sessions", {})
+        fs[self.current_date_str] = int(fs.get(self.current_date_str, 0)) + 1
+        self.data["focus_sessions_completed"] = int(self.data.get("focus_sessions_completed", 0)) + 1
+        self.save_data()
+        self.trigger_celebration("집중 세션 완료!")
+        try:
+            self.root.bell()
+        except Exception:
+            pass
+
+    def refresh_motivation_ui(self):
+        e, p = int(self.session_elapsed_sec), self.focus_preset_min
+        tier = next(name for lo, name in FOCUS_TIERS if e >= lo * 60)
+        if not self.is_running and e == 0:
+            txt = "집중 세션 준비 · 프리셋을 고르고 시작하세요"
+        elif p and e < p * 60:
+            txt = f"집중 세션 {e // 60:02d}:{e % 60:02d} / {p}:00 · {tier}"
+        else:
+            txt = f"연속 몰입 {e // 60}m · {tier}"
+        self.focus_lbl.configure(text=txt)
+        for m, b in self.preset_btns.items():
+            b.configure(bg=ACCENT_WHITE if m == p else BG_BTN, fg="#0A0A0A" if m == p else TEXT_SUB)
+
+        note = self.data["daily_notes"].get(self.current_date_str) or {}
+        self.note_txt_lbl.configure(text=note.get("text") or "오늘의 한 줄 다짐 (클릭해서 입력)")
+        self.note_chk_lbl.configure(text="[✔]" if note.get("done") else "[ ]", fg="#4ADE80" if note.get("done") else TEXT_SUB)
+
+        claimed = len(self.data["daily_quests"].get(self.current_date_str, []))
+        wk_h = self.get_week_seconds() / 3600
+        self.mission_btn.configure(text=f"🎯 미션 {claimed}/{len(MISSIONS)} · 주간 {wk_h:.0f}h/{self.data['weekly_goal_hours']}h")
+
+    def set_daily_note(self, text: str):
+        text = text.strip()
+        old = self.data["daily_notes"].get(self.current_date_str) or {}
+        self.data["daily_notes"][self.current_date_str] = {"text": text, "done": bool(old.get("done")) and old.get("text") == text}
+        self.save_data()
+        self.refresh_motivation_ui()
+
+    def edit_daily_note(self):
+        from tkinter import simpledialog
+        cur = (self.data["daily_notes"].get(self.current_date_str) or {}).get("text", "")
+        txt = simpledialog.askstring("오늘의 다짐", "오늘 꼭 끝낼 일 한 줄:", initialvalue=cur, parent=self.root)
+        if txt is not None:
+            self.set_daily_note(txt)
+
+    def toggle_daily_note_done(self):
+        note = self.data["daily_notes"].get(self.current_date_str)
+        if not note or not note.get("text"):
+            return self.edit_daily_note()
+        note["done"] = not note.get("done")
+        self.save_data()
+        if note["done"]:
+            self.trigger_celebration("오늘의 다짐 완료!")
+        self.refresh_motivation_ui()
+
+    def get_week_seconds(self) -> int:
+        today = datetime.date.fromisoformat(self.current_date_str)
+        mon = today - datetime.timedelta(days=today.weekday())
+        return sum(self.get_day_seconds((mon + datetime.timedelta(days=i)).strftime("%Y-%m-%d")) for i in range(7))
+
+    def get_mission_status(self):
+        """[(id, 제목, 진행률 0~1, 완료여부, 보상RP, 수령여부)] — 모두 기존 데이터에서 자동 계산"""
+        d = self.current_date_str
+        day_m = self.get_day_seconds(d) / 60
+        goal_m = max(1, self.get_daily_goal_mins())
+        sessions = int(self.data["daily_focus_sessions"].get(d, 0))
+        prog = {
+            "check_in": day_m / 30,
+            "focus_1": 1.0 if sessions >= 1 else self.session_elapsed_sec / 1500,
+            "daily_goal": day_m / goal_m,
+        }
+        claimed = self.data["daily_quests"].get(d, [])
+        return [(mid, title, min(1.0, prog[mid]), prog[mid] >= 1.0, rp, mid in claimed) for mid, title, rp in MISSIONS]
+
+    def evaluate_progress(self, streak: int = None):
+        """미션 보상 자동 수령(날짜·ID당 1회) + 업적 해금. 변경이 있으면 저장."""
+        changed = False
+        d = self.current_date_str
+        for mid, title, prog, done, rp, claimed in self.get_mission_status():
+            if done and not claimed:
+                self.data["daily_quests"][d] = self.data["daily_quests"].get(d, []) + [mid]
+                self.data["rp_bonus"] = int(self.data.get("rp_bonus", 0)) + rp
+                self.data["quest_rp"] = int(self.data.get("quest_rp", 0)) + rp
+                self.data["total_exp"] = self.get_season_minutes()
+                self.trigger_celebration(f"미션 완료: {title} +{rp} RP")
+                changed = True
+
+        have = self.data["unlocked_achievements"]
+        if len(have) < len(ACHIEVEMENTS):
+            streak = self.calculate_streak() if streak is None else streak
+            recs = self.data["records"].values()
+            best_day = max((int(v.get("seconds", 0)) for v in recs), default=0)
+            met = {
+                "first_hour": self.get_total_study_seconds() >= 3600,
+                "streak_3": streak >= 3, "streak_7": streak >= 7, "streak_14": streak >= 14, "streak_30": streak >= 30,
+                "day_6h": best_day >= 6 * 3600, "day_10h": best_day >= 10 * 3600,
+                "battle_win_1": any(isinstance(b, dict) and b.get("won") for b in self.data.get("battle_history", [])),
+                "tier_master": "tier_master" in have or self.get_my_rank_info()[0]["tier_idx"] >= 4,
+            }
+            for aid, title in ACHIEVEMENTS:
+                if met[aid] and aid not in have:
+                    have.append(aid)
+                    self.trigger_celebration(f"업적 달성: {title}")
+                    changed = True
+        if changed:
+            self.save_data()
+
+    def set_weekly_goal(self, hours) -> bool:
+        try:
+            h = int(hours)
+        except (TypeError, ValueError):
+            return False
+        if not 1 <= h <= 168:
+            return False
+        self.data["weekly_goal_hours"] = h
+        self.save_data()
+        self.refresh_motivation_ui()
+        return True
+
+    def open_missions_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("미션 & 업적")
+        win.configure(bg=BG_PANEL)
+        body = tk.Frame(win, bg=BG_PANEL)
+        body.pack(fill="both", expand=True, padx=self.S(18), pady=self.S(14))
+
+        def bar(parent, frac):
+            c = tk.Canvas(parent, height=self.S(8), width=self.S(280), bg=BG_MAIN, highlightthickness=0)
+            c.pack(fill="x", pady=(self.S(2), self.S(6)))
+            c.update_idletasks()
+            c.create_rectangle(0, 0, int(c.winfo_reqwidth() * frac), self.S(8), fill="#4ADE80", width=0)
+
+        def lbl(text, fg=TEXT_MAIN, bold=False):
+            tk.Label(body, text=text, font=("맑은 고딕", 10, "bold" if bold else "normal"), bg=BG_PANEL, fg=fg, anchor="w").pack(fill="x")
+
+        lbl("오늘의 미션", bold=True)
+        for mid, title, prog, done, rp, claimed in self.get_mission_status():
+            lbl(f"{'✔' if claimed else '○'} {title}  ({int(prog * 100)}%)  +{rp} RP", "#4ADE80" if claimed else TEXT_SUB)
+            bar(body, prog)
+
+        wk_h, goal = self.get_week_seconds() / 3600, self.data["weekly_goal_hours"]
+        lbl(f"이번 주 (월~일)  {wk_h:.1f}h / {goal}h", bold=True)
+        bar(body, min(1.0, wk_h / goal))
+        goal_row = tk.Frame(body, bg=BG_PANEL)
+        goal_row.pack(fill="x", pady=(0, self.S(10)))
+        ent = tk.Entry(goal_row, width=5, bg=BG_BTN, fg=TEXT_MAIN, insertbackground=TEXT_MAIN, relief="flat")
+        ent.insert(0, str(goal))
+        ent.pack(side="left")
+        tk.Label(goal_row, text="시간 목표", bg=BG_PANEL, fg=TEXT_SUB).pack(side="left", padx=self.S(6))
+
+        def apply_goal():
+            if self.set_weekly_goal(ent.get()):
+                win.destroy()
+                self.open_missions_dialog()
+            else:
+                messagebox.showwarning("주간 목표", "1~168 사이 정수를 입력하세요.", parent=win)
+
+        self._small_btn(goal_row, "저장", apply_goal).pack(side="left")
+
+        have = self.data["unlocked_achievements"]
+        lbl(f"🏅 업적 {len([a for a, _ in ACHIEVEMENTS if a in have])}/{len(ACHIEVEMENTS)}", bold=True)
+        for aid, title in ACHIEVEMENTS:
+            lbl(f"{'🏅' if aid in have else '🔒'} {title}", TEXT_MAIN if aid in have else TEXT_MUTED)
+        self._center_window(win, 340, 0)
 
     def build_right_panel(self):
         self.notebook = ttk.Notebook(self.right_panel)
@@ -2800,6 +3027,7 @@ class StudyTrackerApp:
     # 스톱워치 & 정산 로직
     # ==========================================================================
     def toggle_stopwatch(self):
+        self.session_elapsed_sec, self.focus_done = 0.0, False
         if not self.is_running:
             self.is_running = True
             self.last_tick_time = datetime.datetime.now()
@@ -2836,6 +3064,7 @@ class StudyTrackerApp:
             self.last_tick_time = now
 
             if 0 < delta < 60:
+                self._tick_focus(delta)
                 self.unsaved_sec_accum += delta
                 whole_sec = int(self.unsaved_sec_accum)
                 if whole_sec >= 1:
@@ -3049,6 +3278,7 @@ class StudyTrackerApp:
             self.data["season_seconds"] = 0
             self.data["total_exp"] = 0
             self.data["rp_bonus"] = 0
+            self.data["quest_rp"] = 0
             self.data["active_battle"] = None
             self.data["battle_history"] = []
             self.data["settled_dates"] = {}
@@ -3108,6 +3338,8 @@ class StudyTrackerApp:
         total_sec = self.get_total_study_seconds()
         season_sec = max(0, int(self.data.get("season_seconds", 0)))
         streak = self.calculate_streak()
+        self.evaluate_progress(streak)
+        self.refresh_motivation_ui()
         rk, cur_min_in_step, req_min_in_step, total_mins = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         my_srv_rank, n_pop, _ = self.get_my_server_rank(total_mins)
         rank_badge = format_server_rank(my_srv_rank, n_pop)

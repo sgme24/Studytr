@@ -14,3 +14,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Simplified `study_tracker.py` (-896 lines) and initialized Git repository (`main`) with dual worktrees (`.worktrees/claude` on `claude`, `.worktrees/antigravity` on `antigravity`) and `.gitignore` protecting `study_data.json`.
 - Files: `.gitignore`, `AGENTS.md`, `.ai/HANDOFF.md`, `study_tracker.py`
 - Not verified / next: Ready for parallel work in `.worktrees/claude` and `.worktrees/antigravity`.
+
+## 2026-11-15 06:48 - Claude Code
+- Done: Added focus session presets + combo label, auto-claimed daily missions (quest_rp kept separate so settlement reconcile no longer wipes it), weekly goal bar, 1-line daily note, 9 achievements (all in study_tracker.py, branch claude).
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: headless logic test passed, but not visually checked on screen; mini widget unchanged; not merged into main yet.
