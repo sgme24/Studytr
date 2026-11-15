@@ -523,6 +523,11 @@ class StudyTrackerApp:
             "unlocked_achievements": [],
             "daily_focus_sessions": {},
             "focus_sessions_completed": 0,
+            "subjects": ["일반", "수학", "영어", "전공", "코딩"],
+            "current_subject": "일반",
+            "streak_freezes": 1,
+            "freeze_used_dates": [],
+            "freeze_awarded_weeks": [],
         }
         if os.path.exists(DATA_FILE):
             try:
@@ -1293,6 +1298,7 @@ class StudyTrackerApp:
         today_d = datetime.date.today()
         today_str = today_d.strftime("%Y-%m-%d")
         settled = self.data.setdefault("settled_dates", {})
+        self.use_streak_freeze_if_needed()
 
         reconciled_now = False
         if not self.data.get("settled_v2_reconciled"):
@@ -2064,19 +2070,36 @@ class StudyTrackerApp:
         self._center_window(win, 460, 320)
 
     def calculate_streak(self) -> int:
-        today = datetime.date.today()
-        streak = 0
-        d = today
+        d = datetime.date.today()
         if self.get_day_seconds(d.strftime("%Y-%m-%d")) < 60:
             d = d - datetime.timedelta(days=1)
+        return self._streak_ending(d)
+
+    def _streak_ending(self, d: datetime.date) -> int:
+        """d에서 과거로 이어지는 연속 공부일 수. 보호권 사용일은 끊지 않고 건너뛴다(+1 없음)."""
+        frozen = self.data.get("freeze_used_dates", [])
+        streak = 0
         while True:
             ds = d.strftime("%Y-%m-%d")
             if self.get_day_seconds(ds) >= 60:
                 streak += 1
-                d = d - datetime.timedelta(days=1)
-            else:
-                break
-        return streak
+            elif ds not in frozen:
+                return streak
+            d = d - datetime.timedelta(days=1)
+
+    def use_streak_freeze_if_needed(self) -> bool:
+        """어제(오늘은 절대 아님)를 빠뜨렸고 그 전에 스트릭이 있었다면 보호권 1개 자동 사용"""
+        y = datetime.date.today() - datetime.timedelta(days=1)
+        ys = y.strftime("%Y-%m-%d")
+        used = self.data.setdefault("freeze_used_dates", [])
+        if (self.get_day_seconds(ys) >= 60 or ys in used or int(self.data.get("streak_freezes", 0)) <= 0
+                or self._streak_ending(y - datetime.timedelta(days=1)) == 0):
+            return False
+        self.data["streak_freezes"] = int(self.data["streak_freezes"]) - 1
+        used.append(ys)
+        self.save_data()
+        self.trigger_celebration("❄️ 연속 출석 보호권 1개 사용으로 스트릭 유지!")
+        return True
 
     # ==========================================================================
     # UI 구성
@@ -2129,6 +2152,7 @@ class StudyTrackerApp:
             command=self.toggle_mini_mode,
         )
         self.mini_btn.pack(side="right", padx=self.S(14), pady=self.S(6))
+        self._small_btn(self.header_frame, "📊 통계", self.open_stats_dialog, fg=TEXT_MAIN, padx=12).pack(side="right", pady=self.S(6))
 
         self.header_stats_lbl = tk.Label(
             self.header_frame,
@@ -2177,7 +2201,15 @@ class StudyTrackerApp:
             bg=BG_MAIN,
             fg=TEXT_MAIN,
         )
-        self.mini_timer_lbl.pack(pady=(self.S(10), self.S(6)))
+        self.mini_timer_lbl.pack(pady=(self.S(6), 0))
+
+        self.mini_status_lbl = tk.Label(self.mini_container, text="", font=("맑은 고딕", 8), bg=BG_MAIN, fg=TEXT_SUB)
+        self.mini_status_lbl.pack()
+        mini_bar = tk.Frame(self.mini_container, bg=BG_BTN, height=self.S(5))
+        mini_bar.pack(fill="x", padx=self.S(12), pady=(self.S(2), 0))
+        self.mini_bar_fill = tk.Frame(mini_bar, bg="#4ADE80")
+        self.mini_note_lbl = tk.Label(self.mini_container, text="", font=("맑은 고딕", 8), bg=BG_MAIN, fg=TEXT_MUTED)
+        self.mini_note_lbl.pack(pady=(0, self.S(2)))
 
         m_btn_row = tk.Frame(self.mini_container, bg=BG_MAIN)
         m_btn_row.pack(fill="x", padx=self.S(12), pady=(0, self.S(10)))
@@ -2405,6 +2437,13 @@ class StudyTrackerApp:
         self.note_txt_lbl.pack(side="left", fill="x", expand=True, padx=(self.S(6), 0))
         self.note_txt_lbl.bind("<Button-1>", lambda e: self.edit_daily_note())
 
+        self.subject_btn = tk.Menubutton(parent, text="", font=("맑은 고딕", 9), bg=BG_BTN, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
+                                         activeforeground=TEXT_MAIN, relief="flat", pady=self.S(2), cursor="hand2")
+        self.subject_btn.pack(fill="x", pady=(self.S(6), 0))
+        self.subject_menu = tk.Menu(self.subject_btn, tearoff=0, bg=BG_PANEL, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
+                                    activeforeground=TEXT_MAIN, postcommand=self._fill_subject_menu)
+        self.subject_btn["menu"] = self.subject_menu
+
         preset_row = tk.Frame(parent, bg=BG_PANEL)
         preset_row.pack(fill="x", pady=(self.S(8), 0))
         self.preset_btns = {}
@@ -2438,8 +2477,23 @@ class StudyTrackerApp:
         except Exception:
             pass
 
-    def refresh_motivation_ui(self):
+    def refresh_motivation_ui(self, streak: int = None):
         e, p = int(self.session_elapsed_sec), self.focus_preset_min
+        self.subject_btn.configure(text=f"📚 {self.data['current_subject']} ▾")
+
+        # 미니 위젯 HUD: 타이머 프리셋이면 세션 진행, 자유 모드면 오늘 목표 진행
+        note_txt = (self.data["daily_notes"].get(self.current_date_str) or {}).get("text", "")
+        if p:
+            frac = e / (p * 60)
+            hud = "✔ 세션 완주!" if frac >= 1 else f"🔥 {e // 60:02d}:{e % 60:02d} / {p}:00"
+        else:
+            frac = self.get_day_seconds(self.current_date_str) / 60 / max(1, self.get_daily_goal_mins())
+            streak = self.calculate_streak() if streak is None else streak
+            hud = f"오늘 목표 {int(frac * 100)}% · 🔥 {streak}일 연속"
+        self.mini_status_lbl.configure(text=hud)
+        self.mini_bar_fill.place(x=0, y=0, relheight=1, relwidth=min(1.0, frac))
+        self.mini_note_lbl.configure(text=f"📌 {note_txt[:16]}{'…' if len(note_txt) > 16 else ''}" if note_txt else "")
+
         tier = next(name for lo, name in FOCUS_TIERS if e >= lo * 60)
         if not self.is_running and e == 0:
             txt = "집중 세션 준비 · 프리셋을 고르고 시작하세요"
@@ -2483,10 +2537,117 @@ class StudyTrackerApp:
             self.trigger_celebration("오늘의 다짐 완료!")
         self.refresh_motivation_ui()
 
-    def get_week_seconds(self) -> int:
+    def _week_days(self, week_offset: int = 0) -> list:
         today = datetime.date.fromisoformat(self.current_date_str)
-        mon = today - datetime.timedelta(days=today.weekday())
-        return sum(self.get_day_seconds((mon + datetime.timedelta(days=i)).strftime("%Y-%m-%d")) for i in range(7))
+        mon = today - datetime.timedelta(days=today.weekday() - 7 * week_offset)
+        return [(mon + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+
+    def get_week_seconds(self, week_offset: int = 0) -> int:
+        return sum(self.get_day_seconds(ds) for ds in self._week_days(week_offset))
+
+    # --- 과목 ---
+    def set_subject(self, name: str):
+        if name in self.data["subjects"]:
+            self.data["current_subject"] = name
+            self.save_data()
+            self.refresh_motivation_ui()
+
+    def add_subject(self, name) -> bool:
+        name = (name or "").strip()[:12]
+        if not name or name in self.data["subjects"]:
+            return False
+        self.data["subjects"].append(name)
+        self.set_subject(name)
+        return True
+
+    def remove_subject(self, name: str) -> bool:
+        """목록에서만 제거 — 과거 기록의 과목별 시간은 통계에 그대로 남는다."""
+        if name == "일반" or name not in self.data["subjects"]:
+            return False
+        self.data["subjects"].remove(name)
+        if self.data["current_subject"] == name:
+            self.data["current_subject"] = "일반"
+        self.save_data()
+        self.refresh_motivation_ui()
+        return True
+
+    def _fill_subject_menu(self):
+        from tkinter import simpledialog
+        m, cur = self.subject_menu, self.data["current_subject"]
+        m.delete(0, "end")
+        for s in self.data["subjects"]:
+            m.add_command(label=("● " if s == cur else "    ") + s, command=lambda s=s: self.set_subject(s))
+        m.add_separator()
+        m.add_command(label="＋ 과목 추가…", command=lambda: self.add_subject(
+            simpledialog.askstring("과목 추가", "새 과목 이름:", parent=self.root)))
+        if cur != "일반":
+            m.add_command(label=f"－ '{cur}' 삭제", command=lambda: self.remove_subject(cur))
+
+    def get_subject_breakdown(self, start: str, end: str) -> dict:
+        """[start, end] 기간의 과목별 초. 과목 태그가 없는 예전 기록은 '일반'으로 집계."""
+        out = {}
+        for ds, rec in self.data["records"].items():
+            if not (start <= ds <= end):
+                continue
+            subs = rec.get("subjects") or {}
+            for n, s in subs.items():
+                out[n] = out.get(n, 0) + int(s)
+            rest = int(rec.get("seconds", 0)) - sum(int(s) for s in subs.values())
+            if rest > 0:
+                out["일반"] = out.get("일반", 0) + rest
+        return {k: v for k, v in out.items() if v > 0}
+
+    def get_weekly_review(self) -> dict:
+        days = self._week_days()
+        this_s, last_s = self.get_week_seconds(), self.get_week_seconds(-1)
+        d = this_s - last_s
+        best = max(days, key=self.get_day_seconds)
+        bh = [b for b in self.data.get("battle_history", []) if isinstance(b, dict) and days[0] <= str(b.get("date", "")) <= days[6]]
+        wins = sum(1 for b in bh if b.get("won"))
+        return {
+            "this_sec": this_s, "last_sec": last_s,
+            "delta_str": f"{'+' if d >= 0 else '-'}{format_mins_hm(abs(d) // 60)} {'▲' if d >= 0 else '▼'}",
+            "best_day": best if self.get_day_seconds(best) > 0 else None,
+            "wins": wins, "losses": len(bh) - wins,
+            "freezes": int(self.data.get("streak_freezes", 0)),
+        }
+
+    def open_stats_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("통계 & 주간 회고")
+        win.configure(bg=BG_PANEL, padx=self.S(18), pady=self.S(14))
+
+        rv = self.get_weekly_review()
+        best = f"{rv['best_day'][5:]} ({format_mins_hm(self.get_day_seconds(rv['best_day']) // 60)})" if rv["best_day"] else "-"
+        card = tk.Frame(win, bg=BG_MAIN, highlightthickness=1, highlightbackground=BORDER_COL, padx=self.S(12), pady=self.S(8))
+        card.pack(fill="x", pady=(0, self.S(10)))
+        tk.Label(card, text="이번 주 vs 지난 주", font=("맑은 고딕", 10, "bold"), bg=BG_MAIN, fg=TEXT_MAIN, anchor="w").pack(fill="x")
+        for line in (
+            f"이번 주 {format_mins_hm(rv['this_sec'] // 60)} · 지난 주 {format_mins_hm(rv['last_sec'] // 60)} · {rv['delta_str']}",
+            f"최고의 날 {best} · 라이벌전 {rv['wins']}승 {rv['losses']}패 · ❄️ 보호권 {rv['freezes']}/2",
+        ):
+            tk.Label(card, text=line, font=("맑은 고딕", 9), bg=BG_MAIN, fg=TEXT_SUB, anchor="w").pack(fill="x")
+
+        d = self.current_date_str
+        wk = self._week_days()
+        periods = (("오늘", d, d), ("이번 주", wk[0], wk[6]), ("이번 달", d[:8] + "01", d[:8] + "31"),
+                   ("시즌", str(self.data.get("season_start_date") or "")[:10], "9999"))
+        grid = tk.Frame(win, bg=BG_PANEL)
+        grid.pack(fill="both", expand=True)
+        for i, (title, start, end) in enumerate(periods):
+            bd = self.get_subject_breakdown(start, end)
+            total = sum(bd.values())
+            cell = tk.Frame(grid, bg=BG_PANEL)
+            cell.grid(row=i // 2, column=i % 2, sticky="new", padx=self.S(8), pady=self.S(6))
+            tk.Label(cell, text=f"{title} · {format_mins_hm(total // 60)}", font=("맑은 고딕", 10, "bold"), bg=BG_PANEL, fg=TEXT_MAIN, anchor="w").pack(fill="x")
+            if not bd:
+                tk.Label(cell, text="기록 없음", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_MUTED, anchor="w").pack(fill="x")
+            for name, sec in sorted(bd.items(), key=lambda kv: -kv[1]):
+                tk.Label(cell, text=f"{name}  {format_mins_hm(sec // 60)} ({sec * 100 // total}%)", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, anchor="w").pack(fill="x")
+                track = tk.Frame(cell, bg=BG_MAIN, height=self.S(6), width=self.S(220))
+                track.pack(fill="x", pady=(0, self.S(3)))
+                tk.Frame(track, bg="#38BDF8").place(x=0, y=0, relheight=1, relwidth=sec / total)
+        self._center_window(win, 520, 0)
 
     def get_mission_status(self):
         """[(id, 제목, 진행률 0~1, 완료여부, 보상RP, 수령여부)] — 모두 기존 데이터에서 자동 계산"""
@@ -2514,6 +2675,15 @@ class StudyTrackerApp:
                 self.data["total_exp"] = self.get_season_minutes()
                 self.trigger_celebration(f"미션 완료: {title} +{rp} RP")
                 changed = True
+
+        # 주간 목표 달성 → 보호권 +1 (최대 2개, ISO 주당 1회)
+        iso = datetime.date.fromisoformat(d).isocalendar()
+        wk_key = f"{iso[0]}-W{iso[1]:02d}"
+        if wk_key not in self.data["freeze_awarded_weeks"] and self.get_week_seconds() >= int(self.data["weekly_goal_hours"]) * 3600:
+            self.data["freeze_awarded_weeks"].append(wk_key)
+            self.data["streak_freezes"] = min(2, int(self.data.get("streak_freezes", 0)) + 1)
+            self.trigger_celebration("주간 목표 달성! ❄️ 보호권 +1")
+            changed = True
 
         have = self.data["unlocked_achievements"]
         if len(have) < len(ACHIEVEMENTS):
@@ -3083,6 +3253,19 @@ class StudyTrackerApp:
         actual_diff = new_sec - old_sec
         rec["seconds"] = new_sec
 
+        subs = rec.setdefault("subjects", {})
+        cur_subj = self.data.get("current_subject") or "일반"
+        if actual_diff > 0:
+            subs[cur_subj] = int(subs.get(cur_subj, 0)) + actual_diff
+        # 수동 감소: 과목 합이 하루 총합을 넘지 않도록 현재 과목부터 차감 (미분류분이 먼저 흡수)
+        excess = sum(int(v) for v in subs.values()) - new_sec
+        for name in [cur_subj] + [n for n in subs if n != cur_subj]:
+            if excess <= 0:
+                break
+            cut = min(excess, int(subs.get(name, 0)))
+            subs[name] = int(subs.get(name, 0)) - cut
+            excess -= cut
+
         if actual_diff != 0:
             self.ensure_rivals_initialized()
             old_mins = self.get_season_minutes()
@@ -3182,7 +3365,7 @@ class StudyTrackerApp:
             self.is_mini_mode = True
             self.full_container.pack_forget()
             self.mini_container.pack(fill="both", expand=True)
-            mw, mh = self.S(230), self.S(105)
+            mw, mh = self.S(240), max(self.S(132), self.mini_container.winfo_reqheight())  # 고DPI에서 버튼 잘림 방지
             self.root.minsize(mw, mh)
             self.root.geometry(f"{mw}x{mh}")
             self.root.attributes("-topmost", True)
@@ -3339,7 +3522,7 @@ class StudyTrackerApp:
         season_sec = max(0, int(self.data.get("season_seconds", 0)))
         streak = self.calculate_streak()
         self.evaluate_progress(streak)
-        self.refresh_motivation_ui()
+        self.refresh_motivation_ui(streak)
         rk, cur_min_in_step, req_min_in_step, total_mins = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         my_srv_rank, n_pop, _ = self.get_my_server_rank(total_mins)
         rank_badge = format_server_rank(my_srv_rank, n_pop)

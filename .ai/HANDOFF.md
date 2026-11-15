@@ -19,3 +19,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Added focus session presets + combo label, auto-claimed daily missions (quest_rp kept separate so settlement reconcile no longer wipes it), weekly goal bar, 1-line daily note, 9 achievements (all in study_tracker.py, branch claude).
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: headless logic test passed, but not visually checked on screen; mini widget unchanged; not merged into main yet.
+
+## 2026-11-15 09:08 - Claude Code
+- Done: Implemented plan.md v2 in study_tracker.py: per-subject tracking + stats dialog (header button), mini widget HUD (status line, progress bar, note), streak freeze (auto-use for yesterday, weekly-goal award, cap 2) + weekly review card. Merged claude into main.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: headless tests passed (legacy boot, subjects, HUD, freeze, review) but no on-screen visual check; left-panel emblem canvas is shorter now at default window size; antigravity branch needs git rebase main.
