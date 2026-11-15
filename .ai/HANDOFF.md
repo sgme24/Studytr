@@ -24,3 +24,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Implemented plan.md v2 in study_tracker.py: per-subject tracking + stats dialog (header button), mini widget HUD (status line, progress bar, note), streak freeze (auto-use for yesterday, weekly-goal award, cap 2) + weekly review card. Merged claude into main.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: headless tests passed (legacy boot, subjects, HUD, freeze, review) but no on-screen visual check; left-panel emblem canvas is shorter now at default window size; antigravity branch needs git rebase main.
+
+## 2026-11-15 09:14 - Claude Code
+- Done: Redrew tier emblems in _draw_codm_rank_emblem (gradient metal shield, layered feather wings, per-tier crests, folded ribbon, glow, serif numerals); added _mix color helper. Committed on claude, not merged to main yet.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: rendered all tiers to PNG and checked by eye, ~2ms/frame at top tier; not checked inside leaderboard rows / tier guide on screen; awaiting user OK to merge.

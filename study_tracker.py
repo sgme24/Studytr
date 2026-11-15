@@ -109,6 +109,11 @@ def _rgb_to_hex(r: float, g: float, b: float) -> str:
     return f"#{max(0, min(255, int(round(r)))):02X}{max(0, min(255, int(round(g)))):02X}{max(0, min(255, int(round(b)))):02X}"
 
 
+def _mix(c1: str, c2: str, t: float) -> str:
+    """c1 → c2 선형 혼합 (t=0이면 c1)"""
+    r1, g1, b1 = _hex_to_rgb(c1)
+    r2, g2, b2 = _hex_to_rgb(c2)
+    return _rgb_to_hex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t)
 def sample_gradient(palette: list, phase: float) -> str:
     """palette 내 색상들을 phase(0.0~1.0 주기)에 따라 부드럽게 선형 보간하여 반환"""
     n = len(palette)
@@ -4671,78 +4676,67 @@ class StudyTrackerApp:
         f_ratio = sc / max(0.1, self.dpi_scale)
         is_mini_emblem = f_ratio < 0.7
 
-        if t_idx == 0:
-            # ------------------------------------------------------------------
-            # Rookie I ~ V : 가장 담백하고 슴슴한 소형 무광 아이언 배지
-            # ------------------------------------------------------------------
-            c.create_polygon(
-                cx, cy - 34 * sc,
-                cx + 28 * sc, cy - 18 * sc,
-                cx + 24 * sc, cy + 14 * sc,
-                cx, cy + 34 * sc,
-                cx - 24 * sc, cy + 14 * sc,
-                cx - 28 * sc, cy - 18 * sc,
-                fill="#1C1C1F", outline="#52525B", width=max(1, int(1.5 * sc))
-            )
-            c.create_text(
-                cx, cy - 2 * sc,
-                text=rk["sub_roman"],
-                fill="#A1A1AA",
-                font=("Consolas", max(8, int(round(17 * f_ratio))), "bold"),
-            )
-            if not is_mini_emblem:
-                c.create_text(
-                    cx, cy + 48 * sc,
-                    text=rk["full_name"].upper(),
-                    fill="#71717A",
-                    font=("Consolas", max(6, int(round(8 * f_ratio))), "bold"),
-                )
-            return
+        bg = c.cget("bg")
+        k = (0.72, 0.85)[t_idx] if t_idx < 2 else 1.0  # 저티어일수록 작고 담백하게
+        full = not is_mini_emblem
+        lw = lambda w: max(1, int(w * sc))
+        half_edge = ((-48, 0), (-41, 21), (-35, 38), (-6, 36), (20, 27), (48, 0))  # 방패 오른쪽 윤곽 (y, 반폭)
 
-        if t_idx == 1:
-            # ------------------------------------------------------------------
-            # Veteran I ~ V : 각 잡힌 스틸 방패 + 절제된 실버 트림 (날개 없음)
-            # ------------------------------------------------------------------
-            c.create_polygon(
-                cx, cy - 40 * sc,
-                cx + 33 * sc, cy - 22 * sc,
-                cx + 27 * sc, cy + 16 * sc,
-                cx, cy + 40 * sc,
-                cx - 27 * sc, cy + 16 * sc,
-                cx - 33 * sc, cy - 22 * sc,
-                fill=dark, outline=acc, width=max(1, int(1.5 * sc))
-            )
-            c.create_polygon(
-                cx, cy - 33 * sc,
-                cx + 26 * sc, cy - 18 * sc,
-                cx + 21 * sc, cy + 12 * sc,
-                cx, cy + 32 * sc,
-                cx - 21 * sc, cy + 12 * sc,
-                cx - 26 * sc, cy - 18 * sc,
-                fill=col, outline=acc, width=1
-            )
-            c.create_text(
-                cx, cy - 3 * sc,
-                text=rk["sub_roman"],
-                fill="#E4E4E7",
-                font=("Consolas", max(9, int(round(19 * f_ratio))), "bold"),
-            )
-            if not is_mini_emblem:
-                c.create_polygon(
-                    cx - 40 * sc, cy + 26 * sc,
-                    cx + 40 * sc, cy + 26 * sc,
-                    cx + 35 * sc, cy + 42 * sc,
-                    cx - 35 * sc, cy + 42 * sc,
-                    fill="#0A0A0A", outline=acc, width=1
-                )
-                c.create_text(
-                    cx, cy + 34 * sc,
-                    text=rk["full_name"].upper(),
-                    fill=acc,
-                    font=("Consolas", max(6, int(round(8 * f_ratio))), "bold"),
-                )
-            return
+        def half_w(y):
+            for (y0, w0), (y1, w1) in zip(half_edge, half_edge[1:]):
+                if y <= y1:
+                    return w0 + (w1 - w0) * (y - y0) / (y1 - y0)
+            return 0.0
 
+        def shield(kk, **kw):
+            pts = []
+            for y, w in half_edge:
+                pts += [cx + w * kk * sc, cy + y * kk * sc]
+            for y, w in reversed(half_edge[1:-1]):
+                pts += [cx - w * kk * sc, cy + y * kk * sc]
+            c.create_polygon(*pts, **kw)
+
+        def shield_face(kk, top, bot, bands):
+            """세로 그라데이션 띠 + 중앙 능선(좌 밝음 / 우 어두움)으로 금속 양감 표현"""
+            for i in range(bands):
+                y0, y1 = -48 + 96 * i / bands, -48 + 96 * (i + 1) / bands
+                w0, w1 = half_w(y0) * kk * sc, half_w(y1) * kk * sc
+                py0, py1 = cy + y0 * kk * sc, cy + y1 * kk * sc + 0.6
+                shade = _mix(top, bot, i / max(1, bands - 1))
+                c.create_polygon(cx - w0, py0, cx, py0, cx, py1, cx - w1, py1, fill=shade, outline="")
+                c.create_polygon(cx, py0, cx + w0, py0, cx + w1, py1, cx, py1, fill=_mix(shade, "#000000", 0.24), outline="")
+
+        def feathers(n, span, base_y, tip_y, inner, outer, edge, flap_px):
+            """좌우 대칭 깃털 n장: 아래(짧음) → 위(길고 밝음) 순으로 겹쳐 그림"""
+            for j in range(n):
+                t = j / max(1, n - 1)
+                reach = (span * (0.55 + 0.45 * t) - 22) * sc
+                by = base_y[0] + (base_y[1] - base_y[0]) * t
+                ty = tip_y[0] + (tip_y[1] - tip_y[0]) * t
+                tip_py = cy + ty * sc + flap_px * t
+                fill = _mix(inner, outer, t)
+                for s in (-1, 1):
+                    bx = cx + s * 22 * sc
+                    c.create_polygon(
+                        bx, cy + (by - 7) * sc,
+                        bx + s * reach * 0.6, cy + ((by + ty) / 2 - 9) * sc + flap_px * t * 0.5,
+                        bx + s * reach, tip_py,
+                        bx + s * reach * 0.7, tip_py + 9 * sc,
+                        bx, cy + (by + 6) * sc,
+                        fill=fill, outline=edge, width=max(1, int(1.3 * sc))
+                    )
+                    if full:
+                        c.create_line(bx, cy + by * sc, bx + s * reach * 0.86, tip_py + 2 * sc, fill=_mix(edge, fill, 0.55), width=1)
+
+        def gem(gx, gy, r, fill, edge):
+            """2면 컷 다이아몬드 (좌 밝음 / 우 어두움)"""
+            c.create_polygon(gx, gy - r, gx + r * 0.75, gy, gx, gy + r, gx - r * 0.75, gy, fill=fill, outline=edge, width=1)
+            c.create_polygon(gx, gy - r, gx + r * 0.75, gy, gx, gy + r, fill=_mix(fill, "#000000", 0.3), outline="")
+
+        # 후광: 배경색과 섞은 동심원으로 은은한 글로우 (Elite 이상, 큰 휘장만)
+        if full and t_idx >= 2:
+            for g_r, g_t in ((84, 0.025), (77, 0.045), (70, 0.065), (63, 0.085), (56, 0.105), (49, 0.125)):
+                c.create_oval(cx - g_r * sc, cy - g_r * sc, cx + g_r * sc, cy + g_r * sc, fill=_mix(bg, col, g_t), outline="")
         # ----------------------------------------------------------------------
         # Elite(2) ~ Legendary(6) : 티어 및 전설 성급(★1 ~ ★5+) 고유 외형 & 실시간 그라데이션
         # ----------------------------------------------------------------------
@@ -4799,107 +4793,58 @@ class StudyTrackerApp:
                     style="arc", outline=halo_cols[i % 3], width=max(1, int(2.2 * sc))
                 )
 
-        # 전설 ★3 이상 : 3단 상부 세라핌 날개 (6익 구조 - 상단 그라데이션 층)
+        # 날개: 겹겹이 펼쳐지는 깃털 블레이드 (전설은 상부 세라핌 / 하부 서브 날개 추가)
+        is_star_leg = t_idx == 6 and leg_lv >= 1
         if t_idx == 6 and leg_lv >= 3:
             flap_top = math.sin(self.anim_tick * 0.12 - 0.5) * 2.5 * sc
-            top_span = (88 + min(2, leg_lv - 3) * 5) * sc
-            c.create_polygon(
-                cx - 22 * sc, cy - 18 * sc,
-                cx - top_span, cy - 48 * sc + flap_top,
-                cx - top_span + 10 * sc, cy - 22 * sc + flap_top,
-                cx - 22 * sc, cy - 4 * sc,
-                fill=grad["col_top"], outline=grad["acc_top"], width=max(1, int(1.5 * sc))
-            )
-            c.create_polygon(
-                cx + 22 * sc, cy - 18 * sc,
-                cx + top_span, cy - 48 * sc + flap_top,
-                cx + top_span - 10 * sc, cy - 22 * sc + flap_top,
-                cx + 22 * sc, cy - 4 * sc,
-                fill=grad["col_top"], outline=grad["acc_top"], width=max(1, int(1.5 * sc))
-            )
-
-        # 전설 ★1 이상: 하단 2단 서브 날개 (4익 구조 - 하단 그라데이션 층)
-        if t_idx == 6 and leg_lv >= 1:
+            feathers(3, 88 + min(2, leg_lv - 3) * 5, (-12, -20), (-30, -52),
+                     _mix(grad["col_top"], "#000000", 0.45), grad["col_top"], grad["acc_top"], flap_top)
+        if is_star_leg:
             flap_sub = math.sin(self.anim_tick * 0.1 + 0.6) * 2.0 * sc
-            sub_span = 72 * sc
-            c.create_polygon(
-                cx - 20 * sc, cy + 8 * sc,
-                cx - sub_span, cy + 4 * sc + flap_sub,
-                cx - sub_span + 12 * sc, cy + 26 * sc + flap_sub,
-                cx - 20 * sc, cy + 24 * sc,
-                fill=grad["col_sub"], outline=grad["acc_sub"], width=max(1, int(1.5 * sc))
-            )
-            c.create_polygon(
-                cx + 20 * sc, cy + 8 * sc,
-                cx + sub_span, cy + 4 * sc + flap_sub,
-                cx + sub_span - 12 * sc, cy + 26 * sc + flap_sub,
-                cx + 20 * sc, cy + 24 * sc,
-                fill=grad["col_sub"], outline=grad["acc_sub"], width=max(1, int(1.5 * sc))
-            )
+            feathers(3, 76, (6, 20), (2, 40), _mix(grad["col_sub"], "#000000", 0.45), grad["col_sub"], grad["acc_sub"], flap_sub)
+        if t_idx >= 2:
+            wing_col = grad["col_mid"] if is_star_leg else col
+            feathers(min(5, t_idx + 1), 62 + (t_idx - 2) * 7 + min(3, leg_lv) * 4, (14, -10), (16, -30),
+                     _mix(wing_col, dark, 0.7), _mix(wing_col, "#FFFFFF", 0.12), acc, math.sin(self.anim_tick * 0.1) * 2.0 * sc)
 
-        # 기본 메인 윙 (Elite 이상 - 성급 레전더리는 중단 그라데이션 색상 적용)
-        wing_span = (48 + (t_idx - 2) * 8 + min(3, leg_lv) * 4) * sc
-        flap = math.sin(self.anim_tick * 0.1) * 2.0 * sc
-        main_wing_fill = grad["col_mid"] if (t_idx == 6 and leg_lv >= 1) else dark
-        c.create_polygon(
-            cx - 24 * sc, cy - 6 * sc,
-            cx - wing_span, cy - 26 * sc + flap,
-            cx - wing_span - 8 * sc, cy - 6 * sc + flap,
-            cx - wing_span + 8 * sc, cy + 14 * sc,
-            cx - 24 * sc, cy + 16 * sc,
-            fill=main_wing_fill, outline=acc, width=max(1, int(2 * sc))
-        )
-        c.create_polygon(
-            cx + 24 * sc, cy - 6 * sc,
-            cx + wing_span, cy - 26 * sc + flap,
-            cx + wing_span + 8 * sc, cy - 6 * sc + flap,
-            cx + wing_span - 8 * sc, cy + 14 * sc,
-            cx + 24 * sc, cy + 16 * sc,
-            fill=main_wing_fill, outline=acc, width=max(1, int(2 * sc))
-        )
-
-        # 메인 방패 휘장 (외곽 다크 림 + 중단 메인 그라데이션 + 내측 코어 그라데이션 3중 레이어)
-        c.create_polygon(
-            cx, cy - 46 * sc,
-            cx + 38 * sc, cy - 26 * sc,
-            cx + 31 * sc, cy + 17 * sc,
-            cx, cy + 48 * sc,
-            cx - 31 * sc, cy + 17 * sc,
-            cx - 38 * sc, cy - 26 * sc,
-            fill=dark, outline=acc, width=max(1, int(2 * sc))
-        )
-        c.create_polygon(
-            cx, cy - 38 * sc,
-            cx + 30 * sc, cy - 22 * sc,
-            cx + 24 * sc, cy + 13 * sc,
-            cx, cy + 38 * sc,
-            cx - 24 * sc, cy + 13 * sc,
-            cx - 30 * sc, cy - 22 * sc,
-            fill=col, outline=acc, width=1
-        )
-        if t_idx == 6 and leg_lv >= 1:
-            # 성급 레전더리 전용 방패 내부 그라데이션 코어 레이어
+        # 방패 본체: 다크 림 → 금속 그라데이션 페이스(중앙 능선) → 인셋 각인 → 스페큘러 하이라이트
+        shield(k, fill=_mix(dark, "#000000", 0.35), outline=acc, width=lw(2))
+        shield_face(k * 0.86, _mix(col, acc, 0.55), _mix(col, dark, 0.55), 10 if full else 5)
+        shield(k * 0.86, fill="", outline=_mix(acc, "#FFFFFF", 0.25), width=1)
+        if is_star_leg:
+            shield_face(k * 0.62, _mix(grad["col_top"], "#FFFFFF", 0.3), grad["col_sub"], 8 if full else 4)
+            shield(k * 0.62, fill="", outline=grad["acc_top"], width=1)
+        elif full:
+            shield(k * 0.66, fill="", outline=_mix(col, "#000000", 0.45), width=lw(1.2))
+        if full:
+            hk = k * 0.93 * sc
+            c.create_line(cx - 38 * hk, cy - 35 * hk, cx - 21 * hk, cy - 41 * hk, cx - 4 * hk, cy - 47 * hk,
+                          fill=_mix(acc, "#FFFFFF", 0.7), width=lw(1.3))
+        # 티어별 상단 크레스트: Pro = 젬 / Master = 3첨 티아라 / Grandmaster = 트윈 혼 + 젬
+        if t_idx == 4:
             c.create_polygon(
-                cx, cy - 28 * sc,
-                cx + 21 * sc, cy - 15 * sc,
-                cx + 17 * sc, cy + 9 * sc,
-                cx, cy + 27 * sc,
-                cx - 17 * sc, cy + 9 * sc,
-                cx - 21 * sc, cy - 15 * sc,
-                fill=grad["col_top"], outline=grad["acc_top"], width=1
+                cx - 18 * sc, cy - 42 * sc, cx - 14 * sc, cy - 56 * sc, cx - 7 * sc, cy - 46 * sc,
+                cx, cy - 64 * sc,
+                cx + 7 * sc, cy - 46 * sc, cx + 14 * sc, cy - 56 * sc, cx + 18 * sc, cy - 42 * sc,
+                fill=_mix(col, "#FFFFFF", 0.22), outline=acc, width=lw(1.6)
             )
-
-        # Grandmaster(5) 전용 상단 장식: 왕관 대신 샤프한 트윈 사이드 혼(Twin Horns) 크레스트!
+            c.create_polygon(cx, cy - 64 * sc, cx + 7 * sc, cy - 46 * sc, cx + 14 * sc, cy - 56 * sc, cx + 18 * sc, cy - 42 * sc,
+                             cx, cy - 42 * sc, fill=_mix(col, "#000000", 0.2), outline="")
+            gem(cx, cy - 49 * sc, 3.6 * sc, "#FFFFFF", acc)
         if t_idx == 5:
             for side in (-1, 1):
                 c.create_polygon(
-                    cx + side * 10 * sc, cy - 41 * sc,
-                    cx + side * 28 * sc, cy - 58 * sc,
-                    cx + side * 32 * sc, cy - 36 * sc,
-                    cx + side * 18 * sc, cy - 32 * sc,
-                    fill=col, outline=acc, width=max(1, int(1.8 * sc))
+                    cx + side * 9 * sc, cy - 41 * sc, cx + side * 22 * sc, cy - 51 * sc, cx + side * 34 * sc, cy - 68 * sc,
+                    cx + side * 32 * sc, cy - 45 * sc, cx + side * 20 * sc, cy - 34 * sc,
+                    fill=_mix(col, "#000000", 0.25), outline=acc, width=lw(1.6)
                 )
-
+                c.create_polygon(
+                    cx + side * 12 * sc, cy - 41 * sc, cx + side * 23 * sc, cy - 49 * sc,
+                    cx + side * 32 * sc, cy - 63 * sc, cx + side * 26 * sc, cy - 44 * sc,
+                    fill=_mix(col, "#FFFFFF", 0.3), outline=""
+                )
+        if t_idx in (3, 5):
+            gem(cx, cy - 51 * sc, 6 * sc, _mix(acc, "#FFFFFF", 0.5), acc)
         # Legendary(6) 전용 상단 왕관 (성급별 그라데이션 및 상단 성급 스타 젬 표시)
         if t_idx == 6:
             crown_peak = (62 + min(5, leg_lv) * 2.5) * sc
@@ -4968,13 +4913,10 @@ class StudyTrackerApp:
                     fill=acc, outline=dark, width=max(1, int(1.5 * sc))
                 )
         else:
-            c.create_text(
-                cx, cy - 4 * sc,
-                text=rk["sub_roman"],
-                fill="#FFFFFF",
-                font=("Consolas", max(9, int(round(21 * f_ratio))), "bold"),
-            )
-
+            num_font = ("Georgia", max(8, int(round((17, 19)[t_idx] if t_idx < 2 else 21) * f_ratio)), "bold")
+            num_y = cy - 4 * k * sc
+            c.create_text(cx + 1.3 * sc, num_y + 1.6 * sc, text=rk["sub_roman"], fill=_mix(dark, "#000000", 0.6), font=num_font)
+            c.create_text(cx, num_y, text=rk["sub_roman"], fill=("#C4C4CC", "#F1F1F4")[t_idx] if t_idx < 2 else "#FFFFFF", font=num_font)
         # 전설 ★1 ~ ★5+ 전용: 휘장 표면 반짝임(Sparkle Glints) 효과 (성급이 높을수록 반짝임 증가, ★5+는 무지개 반짝임!)
         if t_idx == 6 and leg_lv >= 1 and not is_mini_emblem:
             glint_anchors = [
@@ -5003,33 +4945,37 @@ class StudyTrackerApp:
                         fill=sp_col, outline=""
                     )
 
-        # 하단 리본 배너 (미니 휘장일 때는 텍스트 생략하여 깔끔하게 유지)
-        if not is_mini_emblem:
+        # 하단 리본 배너 (접힌 꼬리 + 상단 하이라이트 / 미니 휘장은 생략, Rookie는 리본 없이 각인 텍스트만)
+        if full and t_idx == 0:
+            c.create_text(cx, cy + 46 * sc, text=rk["full_name"].upper(), fill="#8B8B94",
+                          font=("Consolas", max(6, int(round(8 * f_ratio))), "bold"))
+        elif full:
             badge_txt = rk.get("badge_text", rk["full_name"].upper())
-            rib_w = (54 if len(badge_txt) > 9 else 48) * sc
+            rib_w = (42 if t_idx < 2 else (54 if len(badge_txt) > 9 else 48)) * sc
+            r_top, r_h = cy + (29 if t_idx >= 2 else 25) * sc, 19 * sc
+            for s in (-1, 1):
+                c.create_polygon(
+                    cx + s * (rib_w - 8 * sc), r_top + 5 * sc,
+                    cx + s * (rib_w + 12 * sc), r_top + 5 * sc,
+                    cx + s * (rib_w + 6 * sc), r_top + 5 * sc + r_h * 0.5,
+                    cx + s * (rib_w + 12 * sc), r_top + 5 * sc + r_h,
+                    cx + s * (rib_w - 8 * sc), r_top + 5 * sc + r_h,
+                    fill=_mix(dark, "#000000", 0.25), outline=_mix(acc, "#000000", 0.5), width=1
+                )
             c.create_polygon(
-                cx - rib_w, cy + 29 * sc,
-                cx + rib_w, cy + 29 * sc,
-                cx + rib_w - 6 * sc, cy + 48 * sc,
-                cx - rib_w + 6 * sc, cy + 48 * sc,
-                fill="#0A0A0A", outline=acc, width=max(1, int(2 * sc))
+                cx - rib_w, r_top, cx + rib_w, r_top,
+                cx + rib_w - 5 * sc, r_top + r_h, cx - rib_w + 5 * sc, r_top + r_h,
+                fill=_mix(dark, "#000000", 0.55), outline=acc, width=lw(1.6)
             )
-            c.create_text(
-                cx, cy + 38.5 * sc,
-                text=badge_txt,
-                fill=acc,
-                font=("Consolas", max(6, int(round(9 * f_ratio))), "bold"),
-            )
-
-        # 서브 티어 별 (Elite 이상부터 표시)
+            c.create_line(cx - rib_w + 6 * sc, r_top + 3 * sc, cx + rib_w - 6 * sc, r_top + 3 * sc, fill=_mix(acc, dark, 0.6), width=1)
+            c.create_text(cx, r_top + r_h * 0.5, text=badge_txt, fill=acc,
+                          font=("Consolas", max(6, int(round((9 if t_idx >= 2 else 8) * f_ratio))), "bold"))
+        # 서브 티어 핍 (Elite 이상): 방패 상단에 박힌 다이아몬드 스터드
         if 2 <= t_idx < 6:
-            star_spacing = 10 * sc
-            start_x = cx - ((sub_idx - 1) * star_spacing) / 2.0
+            gap = 10 * sc
+            start_x = cx - ((sub_idx - 1) * gap) / 2.0
             for s_i in range(sub_idx):
-                sx = start_x + s_i * star_spacing
-                sy = cy - 28 * sc
-                c.create_oval(sx - 2.5 * sc, sy - 2.5 * sc, sx + 2.5 * sc, sy + 2.5 * sc, fill="#FEF08A", outline="")
-
+                gem(start_x + s_i * gap, cy - 27 * sc, 3.4 * sc, _mix(acc, "#FFFFFF", 0.55), acc)
     def on_close(self):
         self.save_data()
         self.root.destroy()
