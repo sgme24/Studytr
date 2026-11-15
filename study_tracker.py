@@ -4912,6 +4912,28 @@ class StudyTrackerApp:
                     cx - 6 * sc, cy - 7 * sc,
                     fill=acc, outline=dark, width=max(1, int(1.5 * sc))
                 )
+        elif t_idx in (4, 5):
+            # Master = 컷 크리스탈 / Grandmaster = 8방 컴퍼스 스타 (글자 대신 심볼)
+            sy = cy - 2 * sc
+            lite, mid, deep, rim = _mix(acc, "#FFFFFF", 0.65), acc, _mix(acc, col, 0.7), _mix(dark, "#000000", 0.4)
+
+            def rose(r_out, r_in, rot, c_a, c_b):
+                for j in range(4):
+                    th = rot + j * math.pi / 2
+                    tx, ty = cx + math.cos(th) * r_out * sc, sy + math.sin(th) * r_out * sc
+                    for sgn, fill in ((-1, c_a), (1, c_b)):
+                        va = th + sgn * math.pi / 4
+                        c.create_polygon(cx, sy, cx + math.cos(va) * r_in * sc, sy + math.sin(va) * r_in * sc, tx, ty,
+                                         fill=fill, outline=rim, width=1)
+
+            if t_idx == 4:
+                w, top, girdle, table, bot = 14 * sc, sy - 22 * sc, sy - 9 * sc, sy - 4 * sc, sy + 23 * sc
+                c.create_polygon(cx - w, girdle, cx, table, cx, bot, fill=mid, outline=rim, width=1)
+                c.create_polygon(cx + w, girdle, cx, table, cx, bot, fill=deep, outline=rim, width=1)
+                c.create_polygon(cx, top, cx + w, girdle, cx, table, cx - w, girdle, fill=lite, outline=rim, width=1)
+            else:
+                rose(15, 5, math.pi / 4, deep, _mix(deep, "#000000", 0.3))
+                rose(24, 6.5, 0.0, lite, mid)
         else:
             num_font = ("Georgia", max(8, int(round((17, 19)[t_idx] if t_idx < 2 else 21) * f_ratio)), "bold")
             num_y = cy - 4 * k * sc

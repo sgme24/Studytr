@@ -29,3 +29,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Redrew tier emblems in _draw_codm_rank_emblem (gradient metal shield, layered feather wings, per-tier crests, folded ribbon, glow, serif numerals); added _mix color helper. Committed on claude, not merged to main yet.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: rendered all tiers to PNG and checked by eye, ~2ms/frame at top tier; not checked inside leaderboard rows / tier guide on screen; awaiting user OK to merge.
+
+## 2026-11-15 09:20 - Claude Code
+- Done: Replaced the "M"/"GM" text on Master/Grandmaster emblems with drawn symbols (cut diamond / 8-point compass star). Previous emblem redesign (71ce1a2) is already merged to main; this commit is on claude only.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: checked via PNG render only; awaiting user OK to merge into main.
