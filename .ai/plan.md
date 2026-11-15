@@ -1,50 +1,53 @@
-# Study Motivation Feature Plan (For Claude Code)
+# Next Study Motivation & Utility Features Plan (For Claude Code)
 
-Target file: `study_tracker.py` (in `.worktrees/claude`, branch `claude`).
-Keep existing RP/tier/settlement/battle logic intact and preserve full backward compatibility with existing `study_data.json` files.
+Target file: `study_tracker.py` (work in `.worktrees/claude`, branch `claude`).
+Keep all existing RP/tier/settlement/battle/quest logic intact and preserve 100% backward compatibility with existing `study_data.json`.
 
-## 1. Focus Session Timer (Pomodoro / Deep-Work Combo)
-- **Why**: A pure stopwatch feels endless; timed focus sprints with live combo milestones give immediate short-term closure and dopamine.
-- **UI**:
-  - In `build_left_panel()` (`top_box`, just below the start/edit buttons): add a compact preset selector row (`자유` / `25m` / `50m` / `90m`) and a 1-line focus status label (e.g., `집중 세션 14:22 / 25:00 · 🔥 워밍업` or `연속 몰입 42m · ⚡ 몰입 구간`).
-  - Also reflect remaining/elapsed session state cleanly in `mini_container` if helpful, without enlarging the mini widget.
+## 1. Subject / Tag Study Breakdown (`과목별 공부 시간 기록 & 통계`)
+- **Why**: Total study time alone doesn't show *what* the user spent hours on. Seeing per-subject balance boosts purposeful studying.
+- **Data schema (`load_data` defaults)**:
+  - `subjects`: list of strings, default `["일반", "수학", "영어", "전공", "코딩"]` (editable: add/remove in dialog, `"일반"` cannot be removed).
+  - `current_subject`: string, default `"일반"`.
+  - Inside `records[date_str]`: keep `"seconds": int` unchanged, and add optional `"subjects": {subject_name: seconds}` (auto-initialized cleanly if missing).
 - **Behavior**:
-  - Track `session_elapsed_sec` in memory while `is_running` is True (reset when user stops or switches preset; keep it non-punitive if paused briefly or reset on stop — simplest: track continuous running seconds, reset on stop).
-  - Focus tiers: `25m` (`🔥 워밍업`), `50m` (`⚡ 몰입`), `90m` (`👑 딥워크`), `120m+` (`💎 초집중`).
-  - When a chosen countdown target (`25m`/`50m`/`90m`) reaches 100%:
-    - Increment `daily_focus_sessions` for `current_date_str` in `study_data.json` (and total `focus_sessions_completed`).
-    - Call `self.trigger_celebration(...)` and `self.root.bell()` (safe try/except) so the user notices without interrupting the stopwatch (continue counting or auto-mark completed once per sprint).
-
-## 2. Daily Missions & Weekly Goal Tracker
-- **Why**: Gives clear, bite-sized daily checkboxes beyond a single daily hour target, plus a weekly consistency bar.
-- **Data schema (`load_data` defaults)**:
-  - `daily_quests`: dict keyed by `YYYY-MM-DD` storing claimed mission IDs, e.g. `{"2026-11-15": ["check_in", "focus_1"]}`.
-  - `weekly_goal_hours`: int default `35` (configurable in modal).
-- **Missions (auto-evaluated from existing data, 3 items/day)**:
-  1. `check_in`: 오늘 `30m` 이상 순공 달성 → `+10 RP`
-  2. `focus_1`: 오늘 집중 세션(25m+) 1회 완주 (또는 연속 25m 이상 공부) → `+15 RP`
-  3. `daily_goal`: 오늘 일일 목표(`get_daily_goal_mins()`) 100% 달성 → `+25 RP`
-  - Claiming (or auto-claiming) a mission adds its reward once per date to `rp_bonus` and `total_exp` (guarded by `daily_quests[date_str]` so it can never double-count).
+  - In `add_study_seconds(date_str, sec_to_add, is_live=...)`:
+    - When `actual_diff > 0`, add `actual_diff` to `rec["subjects"][current_subject]`.
+    - When `actual_diff < 0` (manual reduction), deduct proportionally or from `current_subject` clamped at `>= 0` so per-subject sum never goes negative.
 - **UI**:
-  - Add a compact button in the header or left panel (`🎯 미션 1/3 · 주간 18h/35h`) that opens a clean `Toplevel` modal (`open_missions_dialog`) showing:
-    - Today's 3 missions with progress bars, check status, and `+RP` claim/status.
-    - This week's (Mon–Sun) total study hours vs `weekly_goal_hours` with a simple progress bar and goal edit input.
+  - In `build_left_panel()` (`top_box`, compact row): add a subject selector pill/button or `ttk.Combobox` + small `+` button (or click to cycle / manage subjects). Keep it single-line and dark-themed.
+  - Add a compact **📊 통계 (Stats)** button (e.g. in Header or Calendar/History tab) opening `open_stats_dialog()` showing:
+    - Today / This Week (Mon–Sun) / This Month / Season total breakdown by subject with horizontal proportion bars and `format_mins_hm` labels.
 
-## 3. Today's 1-Line Commitment & Achievement Badges
-- **Why**: Writing a concrete 1-line goal before starting prevents aimless studying; permanent badges reward streaks and milestones.
+## 2. Mini Widget HUD Upgrade (`미니 위젯 집중 HUD`)
+- **Why**: Users keep the mini widget floating while studying, so showing focus sprint progress / daily goal bar and today's 1-line note directly in mini mode makes it genuinely motivating.
+- **UI & Behavior**:
+  - In `build_mini_widget_ui()` and `refresh_timer_and_character_labels()`:
+    - Keep mini widget compact (`~240x132` scaled by `self.S(...)`).
+    - Show a tiny 1-line status above/below the timer:
+      - If focus preset (`25m`/`50m`/`90m`) is active: `🔥 14:22 / 25:00` (or `✔ 세션 완주!`)
+      - Else: `오늘 목표 68% · 🔥 3일 연속`
+    - Add a thin `4px` (`self.S(5)`) progress `Canvas` bar reflecting focus session progress (if timed preset) or today's daily goal progress (if free mode).
+    - If `daily_notes[today]["text"]` exists, show it truncated cleanly in 1 small muted line (e.g., `📌 미적분 2회독`).
+
+## 3. Streak Freeze (`연속 출석 보호권`) & Weekly Review Card (`주간 회고`)
+- **Why**: Losing a 14-day or 30-day streak because of one unavoidable rest day kills motivation; Streak Freeze prevents rage-quitting while rewarding weekly consistency.
 - **Data schema (`load_data` defaults)**:
-  - `daily_notes`: dict keyed by `YYYY-MM-DD` → `{"text": "...", "done": bool}`.
-  - `unlocked_achievements`: list of achievement IDs.
-- **1-Line Commitment UI**:
-  - Compact 1-row widget in `build_left_panel()` (above `top_box` or right under `top_box`): shows today's commitment text (clickable to edit inline or via small prompt) + a toggle checkbox `[ ]` / `[✔]` to mark today's task done (celebration toast on completion).
-- **Achievements (evaluated passively on `refresh_all_ui` / `save_data`)**:
-  - Keep ~8 clear badges:
-    - `first_hour` (누적 1시간), `streak_3` (3일 연속), `streak_7` (7일 연속), `streak_14` (14일 연속), `streak_30` (30일 연속), `day_6h` (하루 6시간 돌파), `day_10h` (하루 10시간 돌파), `battle_win_1` (라이벌 배틀 첫 승), `tier_master` (Master 이상 달성).
-  - Show badge summary (`🏅 업적 4/9`) inside the Missions/Achievements modal or History tab header so existing layouts don't get cluttered.
+  - `streak_freezes`: int default `1` (max cap `2`).
+  - `freeze_used_dates`: list of `YYYY-MM-DD` strings where a freeze was consumed to bridge a missed day.
+  - `freeze_awarded_weeks`: list of ISO week keys (e.g. `"2026-W46"`) so weekly goal completion awards `+1` freeze (up to cap 2) at most once per week.
+- **Behavior**:
+  - Update `calculate_streak()` so if a past day has `< 60s` study:
+    - If that date is already in `freeze_used_dates`, it counts as bridged (does not break streak, though doesn't add +1 study day unless desired — or clearly bridge without breaking!).
+    - On app launch / midnight check (only for past dates strictly `< today`, never today), if yesterday was missed and `streak_freezes > 0` and there was an active streak before it, automatically consume `1` freeze, record the date in `freeze_used_dates`, and notify the user (`❄️ 연속 출석 보호권 1개 사용으로 스트릭 유지!`).
+  - When this week's total hours reach `weekly_goal_hours`, award `+1` freeze (max 2) once per ISO week key.
+- **Weekly Review UI**:
+  - Inside `open_stats_dialog()` (or `open_missions_dialog()`), include a **이번 주 vs 지난 주 요약 카드**: total hours delta (`+3h 15m ▲` / `-1h 10m ▼`), best study day of the week, battle W/L this week, and current `❄️ 보호권 X/2` badge.
 
 ## Verification & Git Workflow
 - Work only inside `.worktrees/claude` (branch `claude`). Do NOT modify `study_data.json` in root.
 - Run `py_compile` + headless `tkinter` verification asserting:
-  - `StudyTrackerApp` boots cleanly with empty and existing data shapes.
-  - Focus preset state, mission rewards (idempotent, no double-claim), weekly calculation, daily note toggle, and achievement unlocking all pass.
-- Commit your changes on branch `claude` and append a brief English entry to `.ai/HANDOFF.md`.
+  - `StudyTrackerApp` boots cleanly with legacy `study_data.json` (without new keys).
+  - Subject tracking accumulates and stays non-negative on manual edits.
+  - Mini widget progress/note labels update without errors.
+  - `calculate_streak()` + `freeze_used_dates` + max-2 freeze cap + weekly comparison work deterministically.
+- Commit on branch `claude` and append an English entry to `.ai/HANDOFF.md`.
