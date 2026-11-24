@@ -1010,14 +1010,15 @@ class StudyTrackerApp:
         return sum(int(b.get("delta_rp", 0)) for b in self.data.get("battle_history", []) if isinstance(b, dict))
 
     def _record_battle_result(self, date_str: str, slot_rank: int, rival_name: str, my_min: int, rival_min: int, wager: int, delta_rp: int, won: bool):
-        self.data["rp_bonus"] = int(self.data.get("rp_bonus", 0)) + int(delta_rp)
-        self._adjust_slot_rp(slot_rank, -int(delta_rp))
-        self.data.setdefault("battle_history", []).insert(0, {
+        entry = {  # 형 변환을 먼저 끝내서, 잘못된 값이면 RP를 건드리기 전에 실패
             "date": date_str, "rival_name": rival_name, "slot_rank": int(slot_rank),
             "my_min": int(my_min), "rival_min": int(rival_min),
             "wager_rp": int(wager), "delta_rp": int(delta_rp), "won": bool(won),
-        })
+        }
         self.data["active_battle"] = None
+        self.data["rp_bonus"] = int(self.data.get("rp_bonus", 0)) + entry["delta_rp"]
+        self._adjust_slot_rp(entry["slot_rank"], -entry["delta_rp"])
+        self.data.setdefault("battle_history", []).insert(0, entry)
         self.data["total_exp"] = self.get_season_minutes()
 
     def calc_daily_settlement_rp(self, day_mins: int, goal_mins: int = None, cur_rp: int = None, floor_room: int = None) -> int:
@@ -1720,7 +1721,7 @@ class StudyTrackerApp:
             return False
         win_rp, rv_name = snap["win_rp"], snap["rv_name"]
         self._record_battle_result(
-            self.current_date_str, rv_name, snap["slot_rank"],
+            self.current_date_str, snap["slot_rank"], rv_name,
             snap["my_today_min"], snap["rv_today_min"], snap["wager"], win_rp, True
         )
         self.save_data()
@@ -1812,7 +1813,7 @@ class StudyTrackerApp:
             ):
                 return
             self._record_battle_result(
-                self.current_date_str, rv_name, slot_rank,
+                self.current_date_str, slot_rank, rv_name,
                 my_today_min, rv_today_min, wager, -pen, False
             )
             self.save_data()

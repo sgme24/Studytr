@@ -79,3 +79,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: At user's request, edited live study_data.json (app closed): today's active battle vs OUG.Tectonic re-priced to mult 2.0 / win_rp 300 (was 1.5 / 225). Backup at %TEMP%/study_data.before-battle-fix.json.
 - Files: study_data.json (live, untracked), .ai/HANDOFF.md
 - Not verified / next: none.
+
+## 2026-11-24 21:36 - Claude Code
+- Done: Fixed battle claim/forfeit paying repeatedly: callers passed (rival_name, slot_rank) swapped, so _record_battle_result crashed after adding RP and left the battle active. Fixed arg order and made _record_battle_result validate first and clear active_battle before paying. Repaired live data: removed 8 duplicate +300 payouts (rp_bonus 3264 -> 864), recorded the single win. Test added.
+- Files: study_tracker.py, tests/test_study_tracker.py, .ai/HANDOFF.md, study_data.json (live)
+- Not verified / next: pre-fix backup copy failed (wrong cwd); older backup %TEMP%/study_data.before-battle-fix.json exists.

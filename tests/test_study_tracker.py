@@ -127,6 +127,20 @@ class TestLegendaryPages(Base):
             self.assertEqual(len(kids), 1 + 20)  # 페이지 버튼 줄 + 20명
 
 
+class TestBattleClaim(Base):
+    def test_claim_pays_once_even_when_spammed(self):
+        app = self.boot({"records": {D(0): rec(300 * 60)}, "active_battle": {
+            "date": D(0), "slot_rank": 1, "rival_name": "R", "start_my_min": 0,
+            "rival_target_min": 240, "wager_rp": 150, "win_rp": 300, "mult": 2.0}})
+        bonus0 = app.data["rp_bonus"]
+        results = [app.claim_active_battle_win() for _ in range(5)]
+        self.assertEqual(results, [True, False, False, False, False])
+        self.assertEqual(app.data["rp_bonus"] - bonus0, 300)
+        self.assertIsNone(app.data["active_battle"])
+        h = app.data["battle_history"][0]
+        self.assertEqual((h["slot_rank"], h["rival_name"], h["won"]), (1, app._get_slot_name(1), True))
+
+
 class TestUI(Base):
     def test_dialogs_and_modes_build(self):
         app = self.boot({"records": {D(0): rec(900)}})
