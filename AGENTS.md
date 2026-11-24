@@ -26,5 +26,5 @@ Two agents work in this folder. Both follow these rules.
    When there are more than 10 entries, move the oldest to `.ai/archive/HANDOFF-YYYY-MM.md` and keep the latest 5 in HANDOFF.md.
 5. Plans, decisions and research the other agent needs go in `.ai/` as markdown (e.g. `.ai/plan.md`, `.ai/decisions.md`). Do not leave them only in chat.
 6. Write handoff entries in English.
-<!-- /shared-ai-workflow -->
 7. Before merging into `main`, run `py -m unittest discover -s tests` (headless; never touches the live `study_data.json`).
+<!-- /shared-ai-workflow -->
