@@ -74,3 +74,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Battle underdog multiplier now 1.0 + min(1, max(0, rival RP - my RP) / 2000) (max x2.0), replacing rank-based tiers. Leaderboard tab renamed "👑 TOP 100". Merged to main.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: existing active battle keeps its stored win_rp.
+
+## 2026-11-24 21:31 - Claude Code
+- Done: At user's request, edited live study_data.json (app closed): today's active battle vs OUG.Tectonic re-priced to mult 2.0 / win_rp 300 (was 1.5 / 225). Backup at %TEMP%/study_data.before-battle-fix.json.
+- Files: study_data.json (live, untracked), .ai/HANDOFF.md
+- Not verified / next: none.
