@@ -3,3 +3,5 @@ __pycache__/
 .worktrees/
 study_data.json
 *.lnk
+study_data.json.tmp
+study_data.json.broken-*.bak

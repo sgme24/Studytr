@@ -42,7 +42,7 @@ ACCENT_WHITE = "#E5E5E5"  # 강조 버튼 배경
 # 집중 세션 · 일일 미션 · 업적
 FOCUS_PRESETS = (0, 25, 50, 90)  # 0 = 자유(스톱워치)
 FOCUS_TIERS = ((120, "💎 초집중"), (90, "👑 딥워크"), (50, "⚡ 몰입"), (25, "🔥 워밍업"), (0, "🌱 시동"))
-MISSIONS = (("check_in", "오늘 30분 순공", 10), ("focus_1", "집중 세션 25분 완주", 15), ("daily_goal", "일일 목표 달성", 25))
+MISSIONS = (("focus_1", "집중 세션 25분 완주", 15),)  # 30분/일일목표 미션은 자정 정산과 중복이라 제거
 ACHIEVEMENTS = (
     ("first_hour", "누적 1시간"), ("streak_3", "3일 연속"), ("streak_7", "7일 연속"), ("streak_14", "14일 연속"),
     ("streak_30", "30일 연속"), ("day_6h", "하루 6시간"), ("day_10h", "하루 10시간"),
@@ -524,7 +524,6 @@ class StudyTrackerApp:
             "daily_quests": {},
             "quest_rp": 0,
             "weekly_goal_hours": 35,
-            "daily_notes": {},
             "unlocked_achievements": [],
             "daily_focus_sessions": {},
             "focus_sessions_completed": 0,
@@ -540,6 +539,10 @@ class StudyTrackerApp:
                     loaded = json.load(f)
                 for k, v in default_data.items():
                     loaded.setdefault(k, v)
+                for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes"):  # 제거된 기능 잔재
+                    loaded.pop(k, None)
+                for v in loaded["records"].values():
+                    v.pop("memo", None)
                 if not loaded.get("season_seconds"):
                     total_rec_sec = sum(int(v.get("seconds", 0)) for v in loaded.get("records", {}).values())
                     if total_rec_sec > 0 and loaded.get("season", 1) == 1:
@@ -555,8 +558,11 @@ class StudyTrackerApp:
                 rk_tmp, _, _, _ = get_rank_info(loaded["total_exp"])
                 loaded["daily_goal_mins"] = int(rk_tmp.get("daily_goal_min", 60))
                 return loaded
-            except Exception:
-                pass
+            except Exception as e:
+                # 깨진 파일을 빈 데이터로 덮어쓰지 않도록 옆으로 옮겨 보존 (옮기지 못하면 실행 중단)
+                bak = DATA_FILE + datetime.datetime.now().strftime(".broken-%Y%m%d-%H%M%S.bak")
+                os.replace(DATA_FILE, bak)
+                messagebox.showerror("기록 파일 오류", f"study_data.json을 읽지 못해 새로 시작합니다.\n원본은 보존됨:\n{bak}\n\n({e})")
         return default_data
 
     # ==========================================================================
@@ -1185,14 +1191,18 @@ class StudyTrackerApp:
 
     def save_data(self):
         try:
-            with open(DATA_FILE, "w", encoding="utf-8") as f:
+            tmp = DATA_FILE + ".tmp"  # 임시 파일에 다 쓴 뒤 교체 → 저장 중 꺼져도 원본은 온전
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, DATA_FILE)
         except Exception as e:
             print("Save error:", e)
 
     def get_day_record(self, date_str: str) -> dict:
         if date_str not in self.data["records"]:
-            self.data["records"][date_str] = {"seconds": 0, "memo": ""}
+            self.data["records"][date_str] = {"seconds": 0}
         return self.data["records"][date_str]
 
     def get_day_seconds(self, date_str: str) -> int:
@@ -2213,8 +2223,6 @@ class StudyTrackerApp:
         mini_bar = tk.Frame(self.mini_container, bg=BG_BTN, height=self.S(5))
         mini_bar.pack(fill="x", padx=self.S(12), pady=(self.S(2), 0))
         self.mini_bar_fill = tk.Frame(mini_bar, bg="#4ADE80")
-        self.mini_note_lbl = tk.Label(self.mini_container, text="", font=("맑은 고딕", 8), bg=BG_MAIN, fg=TEXT_MUTED)
-        self.mini_note_lbl.pack(pady=(0, self.S(2)))
 
         m_btn_row = tk.Frame(self.mini_container, bg=BG_MAIN)
         m_btn_row.pack(fill="x", padx=self.S(12), pady=(0, self.S(10)))
@@ -2433,18 +2441,9 @@ class StudyTrackerApp:
                          padx=self.S(kw.pop("padx", 8)), pady=self.S(2), cursor="hand2", command=cmd, **kw)
 
     def build_motivation_widgets(self, parent):
-        note_row = tk.Frame(parent, bg=BG_PANEL)
-        note_row.pack(fill="x", pady=(self.S(8), 0))
-        self.note_chk_lbl = tk.Label(note_row, text="[ ]", font=("Consolas", 11, "bold"), bg=BG_PANEL, fg=TEXT_SUB, cursor="hand2")
-        self.note_chk_lbl.pack(side="left")
-        self.note_chk_lbl.bind("<Button-1>", lambda e: self.toggle_daily_note_done())
-        self.note_txt_lbl = tk.Label(note_row, text="", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, anchor="w", cursor="hand2")
-        self.note_txt_lbl.pack(side="left", fill="x", expand=True, padx=(self.S(6), 0))
-        self.note_txt_lbl.bind("<Button-1>", lambda e: self.edit_daily_note())
-
         self.subject_btn = tk.Menubutton(parent, text="", font=("맑은 고딕", 9), bg=BG_BTN, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
                                          activeforeground=TEXT_MAIN, relief="flat", pady=self.S(2), cursor="hand2")
-        self.subject_btn.pack(fill="x", pady=(self.S(6), 0))
+        self.subject_btn.pack(fill="x", pady=(self.S(8), 0))
         self.subject_menu = tk.Menu(self.subject_btn, tearoff=0, bg=BG_PANEL, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
                                     activeforeground=TEXT_MAIN, postcommand=self._fill_subject_menu)
         self.subject_btn["menu"] = self.subject_menu
@@ -2487,7 +2486,6 @@ class StudyTrackerApp:
         self.subject_btn.configure(text=f"📚 {self.data['current_subject']} ▾")
 
         # 미니 위젯 HUD: 타이머 프리셋이면 세션 진행, 자유 모드면 오늘 목표 진행
-        note_txt = (self.data["daily_notes"].get(self.current_date_str) or {}).get("text", "")
         if p:
             frac = e / (p * 60)
             hud = "✔ 세션 완주!" if frac >= 1 else f"🔥 {e // 60:02d}:{e % 60:02d} / {p}:00"
@@ -2497,7 +2495,6 @@ class StudyTrackerApp:
             hud = f"오늘 목표 {int(frac * 100)}% · 🔥 {streak}일 연속"
         self.mini_status_lbl.configure(text=hud)
         self.mini_bar_fill.place(x=0, y=0, relheight=1, relwidth=min(1.0, frac))
-        self.mini_note_lbl.configure(text=f"📌 {note_txt[:16]}{'…' if len(note_txt) > 16 else ''}" if note_txt else "")
 
         tier = next(name for lo, name in FOCUS_TIERS if e >= lo * 60)
         if not self.is_running and e == 0:
@@ -2510,37 +2507,10 @@ class StudyTrackerApp:
         for m, b in self.preset_btns.items():
             b.configure(bg=ACCENT_WHITE if m == p else BG_BTN, fg="#0A0A0A" if m == p else TEXT_SUB)
 
-        note = self.data["daily_notes"].get(self.current_date_str) or {}
-        self.note_txt_lbl.configure(text=note.get("text") or "오늘의 한 줄 다짐 (클릭해서 입력)")
-        self.note_chk_lbl.configure(text="[✔]" if note.get("done") else "[ ]", fg="#4ADE80" if note.get("done") else TEXT_SUB)
 
-        claimed = len(self.data["daily_quests"].get(self.current_date_str, []))
+        claimed = sum(1 for m in MISSIONS if m[0] in self.data["daily_quests"].get(self.current_date_str, []))
         wk_h = self.get_week_seconds() / 3600
         self.mission_btn.configure(text=f"🎯 미션 {claimed}/{len(MISSIONS)} · 주간 {wk_h:.0f}h/{self.data['weekly_goal_hours']}h")
-
-    def set_daily_note(self, text: str):
-        text = text.strip()
-        old = self.data["daily_notes"].get(self.current_date_str) or {}
-        self.data["daily_notes"][self.current_date_str] = {"text": text, "done": bool(old.get("done")) and old.get("text") == text}
-        self.save_data()
-        self.refresh_motivation_ui()
-
-    def edit_daily_note(self):
-        from tkinter import simpledialog
-        cur = (self.data["daily_notes"].get(self.current_date_str) or {}).get("text", "")
-        txt = simpledialog.askstring("오늘의 다짐", "오늘 꼭 끝낼 일 한 줄:", initialvalue=cur, parent=self.root)
-        if txt is not None:
-            self.set_daily_note(txt)
-
-    def toggle_daily_note_done(self):
-        note = self.data["daily_notes"].get(self.current_date_str)
-        if not note or not note.get("text"):
-            return self.edit_daily_note()
-        note["done"] = not note.get("done")
-        self.save_data()
-        if note["done"]:
-            self.trigger_celebration("오늘의 다짐 완료!")
-        self.refresh_motivation_ui()
 
     def _week_days(self, week_offset: int = 0) -> list:
         today = datetime.date.fromisoformat(self.current_date_str)
@@ -2657,14 +2627,8 @@ class StudyTrackerApp:
     def get_mission_status(self):
         """[(id, 제목, 진행률 0~1, 완료여부, 보상RP, 수령여부)] — 모두 기존 데이터에서 자동 계산"""
         d = self.current_date_str
-        day_m = self.get_day_seconds(d) / 60
-        goal_m = max(1, self.get_daily_goal_mins())
         sessions = int(self.data["daily_focus_sessions"].get(d, 0))
-        prog = {
-            "check_in": day_m / 30,
-            "focus_1": 1.0 if sessions >= 1 else self.session_elapsed_sec / 1500,
-            "daily_goal": day_m / goal_m,
-        }
+        prog = {"focus_1": 1.0 if sessions >= 1 else self.session_elapsed_sec / 1500}
         claimed = self.data["daily_quests"].get(d, [])
         return [(mid, title, min(1.0, prog[mid]), prog[mid] >= 1.0, rp, mid in claimed) for mid, title, rp in MISSIONS]
 

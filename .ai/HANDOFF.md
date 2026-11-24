@@ -34,3 +34,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Replaced the "M"/"GM" text on Master/Grandmaster emblems with drawn symbols (cut diamond / 8-point compass star). Previous emblem redesign (71ce1a2) is already merged to main; this commit is on claude only.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: checked via PNG render only; awaiting user OK to merge into main.
+
+## 2026-11-24 20:50 - Claude Code
+- Done: Atomic save (tmp + os.replace) and corrupt-file guard (moved to .broken-*.bak, never overwritten). Removed daily note, check_in/daily_goal missions (duplicated midnight settlement), dead keys coins/owned_items/equipped_items/daily_goal_hours/memo. Added tests/ (8 headless tests) + AGENTS.md rule 7. Merged to main.
+- Files: study_tracker.py, tests/test_study_tracker.py, .gitignore, AGENTS.md, .ai/HANDOFF.md
+- Not verified / next: booted a copy of live data (records/RP unchanged, quest_rp kept); no on-screen check; antigravity branch still needs git rebase main.
