@@ -57,19 +57,19 @@ RANK_TIERS_META = [
     {"tier_idx": 2, "name": "Elite",       "step_min": 225,  "divisions": 4, "daily_goal_min": 90,  "base_color": "#A16207", "accent_color": "#FDE047", "dark_color": "#291D0A"},  # 900 ~ 1,800 RP (15~30h) -> 일 90분
     {"tier_idx": 3, "name": "Pro",         "step_min": 300,  "divisions": 4, "daily_goal_min": 120, "base_color": "#0284C7", "accent_color": "#7DD3FC", "dark_color": "#0C2536"},  # 1,800 ~ 3,000 RP (30~50h) -> 일 120분
     {"tier_idx": 4, "name": "Master",      "step_min": 1200, "divisions": 1, "daily_goal_min": 150, "base_color": "#7E22CE", "accent_color": "#D8B4FE", "dark_color": "#240F36"},  # 3,000+ RP (50h+, 마스터 통합 LP 래더) -> 일 150분
-    {"tier_idx": 5, "name": "Grandmaster", "step_min": 1200, "divisions": 1, "daily_goal_min": 180, "base_color": "#BE123C", "accent_color": "#FDA4AF", "dark_color": "#330A14"},  # 4,200+ RP (70h+) & 서버 TOP 100 -> 일 180분
-    {"tier_idx": 6, "name": "Legendary",   "step_min": 900,  "divisions": 1, "daily_goal_min": 210, "base_color": "#D97706", "accent_color": "#FEF08A", "dark_color": "#3B1111"},  # 5,400+ RP (90h+) & 서버 TOP 25~1위 -> 일 210분(3.5h)
+    {"tier_idx": 5, "name": "Grandmaster", "step_min": 1200, "divisions": 1, "daily_goal_min": 180, "base_color": "#BE123C", "accent_color": "#FDA4AF", "dark_color": "#330A14"},  # 4,200+ RP (70h+) & 서버 TOP 500 -> 일 180분
+    {"tier_idx": 6, "name": "Legendary",   "step_min": 900,  "divisions": 1, "daily_goal_min": 210, "base_color": "#D97706", "accent_color": "#FEF08A", "dark_color": "#3B1111"},  # 5,400+ RP (90h+) & 서버 TOP 100 -> 일 210분(3.5h)
 ]
 
 # 전설 성급별 듀얼 컷오프: (성급, 최소 RP, 서버 등수 컷오프)
 LEGENDARY_STAR_THRESHOLDS = [
-    (0, 5400,  25),
-    (1, 6300,  20),
-    (2, 7200,  15),
-    (3, 8100,  10),
-    (4, 9000,   5),
-    (5, 10000,  1),
+    (1, 5400, 100),  # 피라미드: ★1 51~100위 / ★2 26~50 / ★3 11~25 / ★4 4~10 / ★5 1~3위
+    (2, 6300,  50),
+    (3, 7200,  25),
+    (4, 8100,  10),
+    (5, 9000,   3),
 ]
+GM_RANK_CUT, LEGEND_RANK_CUT = 500, 100
 
 ALL_RANKS = []
 _accum_min = 0
@@ -167,15 +167,15 @@ def get_rank_info(total_mins: int, anim_tick: int = 0, server_rank: int = None):
 
     # 2) Master+ 통합 에이펙스 래더 (3,000+ RP = 0+ LP, 최소 RP + 실시간 서버 등수 듀얼 컷오프)
     apex_lp = mins - 3000
-    if mins >= 5400 and (server_rank is None or server_rank <= 25):
+    if mins >= 5400 and (server_rank is None or server_rank <= LEGEND_RANK_CUT):
         leg_base = next(r for r in ALL_RANKS if r["tier_idx"] == 6)
         leg_lv = max(slv for slv, req_rp, req_rk in LEGENDARY_STAR_THRESHOLDS if mins >= req_rp and (server_rank is None or server_rank <= req_rk))
         if leg_lv < 5:
-            cur_floor, next_ceil = LEGENDARY_STAR_THRESHOLDS[leg_lv][1], LEGENDARY_STAR_THRESHOLDS[leg_lv + 1][1]
+            cur_floor, next_ceil = LEGENDARY_STAR_THRESHOLDS[leg_lv - 1][1], LEGENDARY_STAR_THRESHOLDS[leg_lv][1]
             leg_step = max(1, next_ceil - cur_floor)
             cur_in_leg = min(leg_step, max(0, mins - cur_floor))
         else:
-            leg_step, cur_in_leg = 1000, max(0, mins - 10000) % 1000 or 1000
+            leg_step, cur_in_leg = 1000, max(0, mins - 9000) % 1000 or 1000
 
         full_name = "Legendary" if leg_lv == 0 else f"Legendary ★{leg_lv}"
         grad = get_legendary_gradient_bundle(leg_lv, anim_tick)
@@ -185,7 +185,7 @@ def get_rank_info(total_mins: int, anim_tick: int = 0, server_rank: int = None):
             "grad": grad, "cur_lp": apex_lp, "req_lp": leg_step,
         }, cur_in_leg, leg_step, mins
 
-    can_gm = mins >= 4200 and (server_rank is None or server_rank <= 100)
+    can_gm = mins >= 4200 and (server_rank is None or server_rank <= GM_RANK_CUT)
     t_idx, floor_m, badge = (5, 4200, "GRANDMASTER") if can_gm else (4, 3000, "MASTER")
     base = next(r for r in ALL_RANKS if r["tier_idx"] == t_idx)
     cur_in = min(1200, max(0, mins - floor_m))
@@ -251,11 +251,10 @@ TOP_HANDLE_POOL = [
 ]
 
 # 서버 8주(56일) 시즌 공부시간 분포 모델 (Weibull 분포):  P(시간 > m) = exp(-(m / scale)^k)
-#  - 8주(56일) 완주 시점 기준:
-#    · 서버 1위 ≈ 12,000 min (약 200시간, 일평균 3.5시간 → Legendary ★5+)
-#    · 서버 20위(TOP 20 컷) ≈ 8,700 min (약 145시간, 일평균 2.6시간 → Legendary ★2~★3)
-#    · 서버 100위(등수 표기 컷) ≈ 6,900 min (약 115시간, 일평균 2.0시간 → Legendary ★0~★1)
-#    · 상위 10% ≈ 3,400 min (일평균 60분, Pro 티어), 중앙값(상위 50%) ≈ 1,200 min (Elite 티어)
+#  - 8주(56일) 완주 시점 기준 (인구 ~17만 명):
+#    · 서버 1위 ≈ 14,600 RP / 3위(★5 컷) ≈ 13,450 / 10위(★4) ≈ 12,150 / 25위(★3) ≈ 11,150
+#    · 50위(★2) ≈ 10,400 / 100위(Legendary 컷) ≈ 9,600 / 500위(Grandmaster 컷) ≈ 7,800
+#    · 상위 %는 인구와 무관 (상위 10% ≈ Pro, 중앙값 ≈ Elite)
 #  - 시즌 1일차부터 56일차(그리고 그 이후 수년간)까지 실제 경과 일수·시간에 비례하여 전 서버 AI 유저들의 누적 시간이 실시간 증가함!
 SERVER_DIST_K = 1.15
 SERVER_DIST_SCALE = 1680.0
@@ -782,14 +781,14 @@ class StudyTrackerApp:
         }
 
     def get_top_entries(self):
-        """서버 최상위 TOP 20 (내가 20위 이내에 진입하면 내 등수 자리에 표시, slot_rp_mods 변동 반영)"""
+        """Legendary 창: 서버 TOP 100 (내가 100위 이내면 내 등수 자리에 표시, slot_rp_mods 변동 반영)"""
         self.ensure_rivals_initialized()
         n_pop, s_eff = self._server_params()
         my_mins = self.get_season_minutes()
         my_rank, _, _ = self.get_my_server_rank(my_mins)
         now_dt = datetime.datetime.now()
 
-        cand_slots = set(range(1, min(n_pop, 26)))
+        cand_slots = set(range(1, min(n_pop, LEGEND_RANK_CUT + 6)))
         for sk in self.data.get("slot_rp_mods", {}).keys():
             if str(sk).isdigit() and 1 <= int(sk) < n_pop:
                 cand_slots.add(int(sk))
@@ -802,7 +801,7 @@ class StudyTrackerApp:
 
         entries = []
         r_idx = 0
-        for r in range(1, 21):
+        for r in range(1, LEGEND_RANK_CUT + 1):
             if r == my_rank:
                 entries.append(self._me_entry(r))
                 continue
@@ -852,7 +851,7 @@ class StudyTrackerApp:
         return entries, my_rank
 
     def open_rename_dialog(self, is_me: bool, slot_rank=None):
-        """내 이름 또는 특정 서버 등수 슬롯(주변 유저 / TOP 20 랭커)의 이름을 변경하는 모달 다이얼로그"""
+        """내 이름 또는 특정 서버 등수 슬롯(주변 유저 / Legendary 랭커)의 이름을 변경하는 모달 다이얼로그"""
         if is_me:
             cur_name = (self.data.get("character_name") or "나").strip()
             title_txt = "내 이름 변경"
@@ -1352,12 +1351,12 @@ class StudyTrackerApp:
             else:
                 prog_txt = f"다음 승급까지 +{need_sub} RP (현재 {cur_lp}/100 LP)"
         elif cur_t_idx == 4:
-            prog_txt = f"마스터 통합 래더 {cur_lp:,} LP (서버 {my_srv_rank}위)  ·  그랜드마스터 승격 조건: +{max(0, 4200 - my_mins)} RP & 서버 TOP 100 이내"
+            prog_txt = f"마스터 통합 래더 {cur_lp:,} LP (서버 {my_srv_rank}위)  ·  그랜드마스터 승격 조건: +{max(0, 4200 - my_mins)} RP & 서버 TOP 500 이내"
         elif cur_t_idx == 5:
-            prog_txt = f"그랜드마스터 래더 {cur_lp:,} LP (서버 {my_srv_rank}위)  ·  전설(챌린저) 승격 조건: +{max(0, 5400 - my_mins)} RP & 서버 TOP 25 이내"
+            prog_txt = f"그랜드마스터 래더 {cur_lp:,} LP (서버 {my_srv_rank}위)  ·  전설(챌린저) 승격 조건: +{max(0, 5400 - my_mins)} RP & 서버 TOP 100 이내"
         else:
             next_idx = min(5, cur_leg_lv + 1)
-            _, next_star_rp, next_rank_cut = LEGENDARY_STAR_THRESHOLDS[next_idx]
+            _, next_star_rp, next_rank_cut = LEGENDARY_STAR_THRESHOLDS[next_idx - 1]
             prog_txt = f"👑 전설 챌린저 {cur_lp:,} LP (서버 {my_srv_rank}위)  ·  다음 성급(★{next_idx}) 조건: +{max(0, next_star_rp - my_mins)} RP & 서버 TOP {next_rank_cut} 이내"
 
         my_rk_disp = f"{rk['full_name']} ({cur_lp} LP / {my_mins:,} RP)" if cur_t_idx < 4 else f"{rk['full_name']} · {cur_lp:,} LP ({my_mins:,} RP · 서버 {my_srv_rank}위)"
@@ -1383,7 +1382,7 @@ class StudyTrackerApp:
             {"tier_idx": 2, "kr_name": "엘리트", "desc": "중위권 도약 단계 (IV ➜ I · 순공 원금 보장 적용)", "min_rp": 900, "max_rp": 1800, "h_str": "15h ~ 30h", "daily_str": "90분 (1.5시간)"},
             {"tier_idx": 3, "kr_name": "프로", "desc": "상위권 진입 직전 본격 몰입 단계 (IV ➜ I · 순공 원금 보장)", "min_rp": 1800, "max_rp": 3000, "h_str": "30h ~ 50h", "daily_str": "120분 (2시간)"},
             {"tier_idx": 4, "kr_name": "마스터", "desc": "마스터+ 통합 LP 래더 시작 (3,000 RP = 0 LP부터 무제한 누적)", "min_rp": 3000, "max_rp": 4200, "h_str": "50h ~ 70h+", "daily_str": "150분 (2.5시간)"},
-            {"tier_idx": 5, "kr_name": "그랜드마스터", "desc": "최소 4,200 RP (1,200+ LP) & 실시간 서버 상위 100위 이내", "min_rp": 4200, "max_rp": 5400, "h_str": "70h ~ 90h+", "daily_str": "180분 (3시간)"},
+            {"tier_idx": 5, "kr_name": "그랜드마스터", "desc": "최소 4,200 RP (1,200+ LP) & 실시간 서버 상위 500위 이내", "min_rp": 4200, "max_rp": 5400, "h_str": "70h ~ 90h+", "daily_str": "180분 (3시간)"},
         ]
 
         for t_info in TIER_INFO:
@@ -1432,7 +1431,7 @@ class StudyTrackerApp:
                 if t_idx == 4:
                     p_txt = f"★ 마스터 통합 래더 ({cur_lp:,} LP · 서버 {my_srv_rank}위)" if is_cur else "3,000+ RP (0+ LP · 등수 제한 없음, 그마/전설 컷 미달 시 마스터 유지)"
                 else:
-                    p_txt = f"★ 그랜드마스터 래더 ({cur_lp:,} LP · 서버 {my_srv_rank}위)" if is_cur else "4,200+ RP (1,200+ LP) & 실시간 서버 TOP 100 동시 충족 시 승격"
+                    p_txt = f"★ 그랜드마스터 래더 ({cur_lp:,} LP · 서버 {my_srv_rank}위)" if is_cur else "4,200+ RP (1,200+ LP) & 실시간 서버 TOP 500 동시 충족 시 승격"
                 p_bg = "#3F2C0B" if is_cur else "#1E1E22"
                 pill = tk.Frame(r3, bg=p_bg, padx=self.S(6), pady=self.S(2), highlightthickness=1, highlightbackground=tm["accent_color"] if is_cur else BORDER_COL)
                 pill.pack(side="left")
@@ -1440,16 +1439,15 @@ class StudyTrackerApp:
 
         sec_header = tk.Frame(content_frame, bg="#1C140E", padx=self.S(12), pady=self.S(8), highlightthickness=1, highlightbackground="#D97706")
         sec_header.pack(fill="x", pady=(self.S(14), self.S(4)))
-        tk.Label(sec_header, text="👑 전설 챌린저 명예의 전당 (Legendary ★0 ~ ★5)", font=("맑은 고딕", 10, "bold"), bg="#1C140E", fg="#FDE047").pack(side="left")
-        tk.Label(sec_header, text="최소 5,400 RP (2,400+ LP) + 실시간 서버 TOP 25~1위 이중 컷오프 · 일일 목표 210분 (3.5h)", font=("맑은 고딕", 8), bg="#1C140E", fg=TEXT_SUB).pack(side="right")
+        tk.Label(sec_header, text="👑 전설 챌린저 명예의 전당 (Legendary ★1 ~ ★5)", font=("맑은 고딕", 10, "bold"), bg="#1C140E", fg="#FDE047").pack(side="left")
+        tk.Label(sec_header, text="최소 5,400 RP (2,400+ LP) + 실시간 서버 TOP 100 (별 5단계 피라미드) · 일일 목표 210분 (3.5h)", font=("맑은 고딕", 8), bg="#1C140E", fg=TEXT_SUB).pack(side="right")
 
         LEGENDARY_STARS_INFO = [
-            {"star_lv": 0, "req_rp": 5400,  "name": "전설 (기본 ★0)",          "rp_str": "5,400 ~ 6,300 RP (2,400+ LP)", "h_str": "순공 90h 돌파",     "rank_req": "서버 TOP 25 이내",     "effect_desc": "골드 앰버 방패 & 회전 이중 육각 배리어 필드 해금",                  "color": "#D97706", "accent": "#FEF08A"},
-            {"star_lv": 1, "req_rp": 6300,  "name": "전설 ★1 (솔라 오렌지)",   "rp_str": "6,300 ~ 7,200 RP (3,300+ LP)", "h_str": "순공 105h 돌파",    "rank_req": "서버 TOP 20 이내",     "effect_desc": "선셋 오렌지 듀오톤 + 수직 라이트 빔 광선 기둥 + 4익 서브 윙 해금", "color": "#F59E0B", "accent": "#FFEDD5"},
-            {"star_lv": 2, "req_rp": 7200,  "name": "전설 ★2 (오로라 시안)",   "rp_str": "7,200 ~ 8,100 RP (4,200+ LP)", "h_str": "순공 120h 돌파",    "rank_req": "서버 TOP 15 이내",     "effect_desc": "에메랄드 & 아쿠아 시안 트라이톤 + 4각 성운 스파크 & 충격파 링 해금", "color": "#10B981", "accent": "#CFFAFE"},
-            {"star_lv": 3, "req_rp": 8100,  "name": "전설 ★3 (코스믹 네온)",   "rp_str": "8,100 ~ 9,000 RP (5,100+ LP)", "h_str": "순공 135h 돌파",    "rank_req": "서버 TOP 10 이내",     "effect_desc": "사파이어 & 인디고 & 푸시아 네온 + 라이트닝 스파크 아크 체인 방전",   "color": "#6366F1", "accent": "#F3E8FF"},
-            {"star_lv": 4, "req_rp": 9000,  "name": "전설 ★4 (아스트랄 프리즘)", "rp_str": "9,000 ~ 10,000 RP (6,000+ LP)", "h_str": "순공 150h 돌파",   "rank_req": "서버 TOP 5 이내",      "effect_desc": "핑크-바이올렛-시안-골드 5색 고채도 프리즘 + 4방향 아스트랄 블레이드", "color": "#EC4899", "accent": "#FEF3C7"},
-            {"star_lv": 5, "req_rp": 10000, "name": "전설 ★5 (풀 무지개 패왕)", "rp_str": "10,000+ RP (7,000+ LP)",       "h_str": "순공 166.6h+ 돌파", "rank_req": "👑 서버 1위 독점 칭호", "effect_desc": "Red-Violet 전대역 풀 무지개 홀로그램 + 8각 스타 다이아몬드 코어",  "color": "#00E5FF", "accent": "#FFFFFF"},
+            {"star_lv": 1, "req_rp": 5400,  "name": "전설 ★1 (솔라 오렌지)",   "rp_str": "5,400 ~ 6,300 RP (2,400+ LP)", "h_str": "순공 90h 돌파",     "rank_req": "서버 51~100위",     "effect_desc": "선셋 오렌지 듀오톤 + 수직 라이트 빔 광선 기둥 + 4익 서브 윙 해금", "color": "#F59E0B", "accent": "#FFEDD5"},
+            {"star_lv": 2, "req_rp": 6300,  "name": "전설 ★2 (오로라 시안)",   "rp_str": "6,300 ~ 7,200 RP (3,300+ LP)", "h_str": "순공 105h 돌파",    "rank_req": "서버 26~50위",     "effect_desc": "에메랄드 & 아쿠아 시안 트라이톤 + 4각 성운 스파크 & 충격파 링 해금", "color": "#10B981", "accent": "#CFFAFE"},
+            {"star_lv": 3, "req_rp": 7200,  "name": "전설 ★3 (코스믹 네온)",   "rp_str": "7,200 ~ 8,100 RP (4,200+ LP)", "h_str": "순공 120h 돌파",    "rank_req": "서버 11~25위",     "effect_desc": "사파이어 & 인디고 & 푸시아 네온 + 라이트닝 스파크 아크 체인 방전",   "color": "#6366F1", "accent": "#F3E8FF"},
+            {"star_lv": 4, "req_rp": 8100,  "name": "전설 ★4 (아스트랄 프리즘)", "rp_str": "8,100 ~ 9,000 RP (5,100+ LP)", "h_str": "순공 135h 돌파",   "rank_req": "서버 4~10위",      "effect_desc": "핑크-바이올렛-시안-골드 5색 고채도 프리즘 + 4방향 아스트랄 블레이드", "color": "#EC4899", "accent": "#FEF3C7"},
+            {"star_lv": 5, "req_rp": 9000,  "name": "전설 ★5 (풀 무지개 패왕)", "rp_str": "9,000+ RP (6,000+ LP)",        "h_str": "순공 150h+ 돌파",   "rank_req": "👑 서버 1~3위", "effect_desc": "Red-Violet 전대역 풀 무지개 홀로그램 + 8각 스타 다이아몬드 코어",  "color": "#00E5FF", "accent": "#FFFFFF"},
         ]
 
         for s_info in LEGENDARY_STARS_INFO:
@@ -2694,7 +2692,7 @@ class StudyTrackerApp:
 
         self.lb_all_btn = tk.Button(
             row2,
-            text="서버 TOP 20",
+            text="👑 Legendary",
             font=("맑은 고딕", 9, "bold"),
             bg=BG_BTN,
             fg=TEXT_SUB,
@@ -2766,6 +2764,13 @@ class StudyTrackerApp:
 
     def set_leaderboard_filter(self, mode: str):
         self.lb_filter_mode = mode
+        my_rank = self.get_my_server_rank()[0]
+        self.lb_top_page = (my_rank - 1) // 20 if my_rank <= LEGEND_RANK_CUT else 0  # 내가 있는 페이지부터
+        self.lb_canvas.yview_moveto(0.0)
+        self.refresh_leaderboard_ui()
+
+    def set_legendary_page(self, page: int):
+        self.lb_top_page = page
         self.lb_canvas.yview_moveto(0.0)
         self.refresh_leaderboard_ui()
 
@@ -3353,7 +3358,7 @@ class StudyTrackerApp:
         rank_badge = format_server_rank(my_srv_rank, n_pop)
         day_num, week_num, _ = self.get_season_day_info()
 
-        # 보기 모드 버튼 하이라이트 갱신 (내 점수 근처 vs 서버 TOP 20)
+        # 보기 모드 버튼 하이라이트 갱신 (내 점수 근처 vs Legendary TOP 100)
         if self.lb_filter_mode == "nearby":
             self.lb_nearby_btn.configure(bg=ACCENT_WHITE, fg="#0A0A0A")
             self.lb_all_btn.configure(bg=BG_BTN, fg=TEXT_SUB)
@@ -3361,7 +3366,9 @@ class StudyTrackerApp:
         else:
             self.lb_nearby_btn.configure(bg=BG_BTN, fg=TEXT_SUB)
             self.lb_all_btn.configure(bg=ACCENT_WHITE, fg="#0A0A0A")
-            visible_entries, _ = self.get_top_entries()
+            top_entries, _ = self.get_top_entries()
+            page = getattr(self, "lb_top_page", 0)
+            visible_entries = top_entries[page * 20:(page + 1) * 20]
 
         active_cnt = sum(1 for e in visible_entries if e["studying"])
         raw_s_mins = self.get_raw_study_minutes()
@@ -3411,12 +3418,12 @@ class StudyTrackerApp:
         my_idx = next((i for i, e in enumerate(nearby_entries) if e["is_me"]), 0)
         gap_parts = []
         if self.lb_filter_mode == "all":
-            top1_e = visible_entries[0] if visible_entries else None
-            top20_e = visible_entries[-1] if visible_entries else None
+            top1_e = top_entries[0] if top_entries else None
+            last_e = top_entries[-1] if top_entries else None
             if top1_e:
                 gap_parts.append(f"1위({top1_e['name']}) {top1_e['minutes']:,} RP")
-            if my_srv_rank > 20 and top20_e:
-                gap_parts.append(f"TOP 20 진입 +{max(1, top20_e['minutes'] - my_mins + 1):,} RP")
+            if my_srv_rank > LEGEND_RANK_CUT and last_e:
+                gap_parts.append(f"Legendary 진입 +{max(1, last_e['minutes'] - my_mins + 1):,} RP")
             else:
                 gap_parts.append(f"★ 현재 서버 TOP {my_srv_rank}위!")
         else:
@@ -3432,21 +3439,26 @@ class StudyTrackerApp:
                 diff_dn = max(0, my_mins - lower["minutes"])
                 gap_parts.append(f"▼ 뒤({lower['name']}) -{diff_dn:,} RP")
 
-            if my_srv_rank > EXACT_RANK_CUTOFF:
-                cut100_min = self._slot_minutes(EXACT_RANK_CUTOFF, n_pop, s_eff)
-                gap_parts.append(f"100위컷 {cut100_min:,} RP")
-            elif my_srv_rank > 20:
-                cut20_min = self._slot_minutes(20, n_pop, s_eff)
-                gap_parts.append(f"TOP20컷 {cut20_min:,} RP")
+            for cut, label in ((GM_RANK_CUT, "GM컷"), (LEGEND_RANK_CUT, "Legendary컷")):
+                if my_srv_rank > cut:
+                    gap_parts.append(f"{label} {self._slot_minutes(cut, n_pop, s_eff):,} RP")
+                    break
 
         self.lb_gap_info_lbl.configure(text=" · ".join(gap_parts))
-
         for child in self.lb_list_frame.winfo_children():
             child.destroy()
 
         # 현재 진행 중인 1:1 라이벌 배틀이 있다면 리더보드 최상단에 실시간 라이벌 VS 중계 보드를 고정 표시!
         if snap:
             self._build_active_battle_pinned_card(self.lb_list_frame, snap)
+
+        if self.lb_filter_mode == "all":  # Legendary 100명 = 20명씩 5페이지 (★ 구간과 무관한 단순 분할)
+            pager = tk.Frame(self.lb_list_frame, bg=BG_MAIN)
+            pager.pack(fill="x", pady=(0, self.S(4)))
+            for i in range(LEGEND_RANK_CUT // 20):
+                on = i == page
+                self._small_btn(pager, f"{i * 20 + 1}~{i * 20 + 20}위", lambda i=i: self.set_legendary_page(i),
+                                bg=ACCENT_WHITE if on else BG_BTN, fg="#0A0A0A" if on else TEXT_SUB).pack(side="left", expand=True, fill="x", padx=self.S(2))
 
         for item in visible_entries:
             self._build_leaderboard_row(self.lb_list_frame, item, my_mins, n_pop)

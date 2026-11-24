@@ -93,6 +93,18 @@ class TestStreakFreeze(Base):
         self.assertEqual(app.data["freeze_used_dates"], [])
 
 
+class TestTierCutoffs(unittest.TestCase):
+    def test_gm_500_legendary_pyramid(self):
+        g = lambda rp, rank: st.get_rank_info(rp, server_rank=rank)[0]
+        self.assertEqual(g(5000, 501)["tier_name"], "Master")
+        self.assertEqual(g(5000, 500)["tier_name"], "Grandmaster")
+        self.assertEqual(g(5399, 1)["tier_name"], "Grandmaster")  # RP 최소 조건 유지
+        self.assertEqual(g(20000, 101)["tier_name"], "Grandmaster")
+        for rank, star in ((100, 1), (51, 1), (50, 2), (26, 2), (25, 3), (11, 3), (10, 4), (4, 4), (3, 5), (1, 5)):
+            self.assertEqual(g(20000, rank)["leg_lv"], star, rank)
+        self.assertEqual(g(6000, 1)["leg_lv"], 1)  # 등수는 1위여도 RP가 모자라면 낮은 별
+
+
 class TestExamProgress(unittest.TestCase):
     def test_countdown_fill_during_and_after(self):
         d = datetime.date
@@ -102,6 +114,17 @@ class TestExamProgress(unittest.TestCase):
         self.assertAlmostEqual(frac, 20 / 21)
         self.assertEqual(st.exam_progress(d(2026, 12, 17))[1], 1.0)
         self.assertIsNone(st.exam_progress(d(2026, 12, 18)))
+
+
+class TestLegendaryPages(Base):
+    def test_five_pages_of_twenty(self):
+        app = self.boot({"records": {D(0): rec(900)}})
+        app.set_leaderboard_filter("all")
+        self.assertEqual(app.lb_top_page, 0)  # 100위 밖이면 1페이지부터
+        for page in range(5):
+            app.set_legendary_page(page)
+            kids = app.lb_list_frame.winfo_children()
+            self.assertEqual(len(kids), 1 + 20)  # 페이지 버튼 줄 + 20명
 
 
 class TestUI(Base):
