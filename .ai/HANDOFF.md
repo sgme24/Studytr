@@ -54,3 +54,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Removed leaderboard "티어표" and "+ 친구배치" buttons and the whole friend-placement feature (_existing_db_names, auto_place_friends, open_bulk_friend_dialog). Tier guide still opens from profile/emblem/rank bar. Merged to main.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: slot renaming (open_rename_dialog) kept; tests pass, leaderboard header checked by screenshot.
+
+## 2026-11-24 21:02 - Claude Code
+- Done: Main emblem canvas background is now a tier-colored radial vignette (dark_color/base_color); emblem's own glow is skipped on that canvas only. Tier guide/leaderboard emblems unchanged. Merged to main.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: checked all tiers via screenshot render; not watched live for a rank-up transition.

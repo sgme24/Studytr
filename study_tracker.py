@@ -4016,11 +4016,17 @@ class StudyTrackerApp:
         t_idx = rk["tier_idx"]
         leg_lv = int(rk.get("leg_lv", 0))
 
-        # 배경은 항상 깔끔한 딥 블랙 고정
-        c.configure(bg="#0C0C0C")
-
         cx = w * 0.5
         cy = h * 0.48
+
+        # 배경: 티어 색으로 은은하게 물든 비네트 (가운데 밝고 가장자리는 거의 검정)
+        edge = _mix("#0C0C0C", rk["dark_color"], 0.35)
+        core = _mix(rk["dark_color"], rk["base_color"], 0.22)
+        c.configure(bg=edge)
+        rad = math.hypot(w, h) * 0.5
+        for i in range(18):
+            r = rad * (1 - i * 0.048)
+            c.create_oval(cx - r * 1.2, cy - r, cx + r * 1.2, cy + r, fill=_mix(edge, core, (i / 17) ** 1.4), outline="")
         # 저티어(Rookie/Veteran)는 움직임도 차분하고 절제되게
         bob_amp = (1.5 if t_idx <= 1 else 3.0) if self.is_running else (0.6 if t_idx <= 1 else 1.5)
         bob = math.sin(self.anim_tick * (0.12 if self.is_running else 0.05)) * bob_amp * sc
@@ -4375,8 +4381,8 @@ class StudyTrackerApp:
             c.create_polygon(gx, gy - r, gx + r * 0.75, gy, gx, gy + r, gx - r * 0.75, gy, fill=fill, outline=edge, width=1)
             c.create_polygon(gx, gy - r, gx + r * 0.75, gy, gx, gy + r, fill=_mix(fill, "#000000", 0.3), outline="")
 
-        # 후광: 배경색과 섞은 동심원으로 은은한 글로우 (Elite 이상, 큰 휘장만)
-        if full and t_idx >= 2:
+        # 후광: 배경색과 섞은 동심원으로 은은한 글로우 (Elite 이상, 큰 휘장만 / 메인 칸은 티어 배경이 대신함)
+        if full and t_idx >= 2 and c is not getattr(self, "char_canvas", None):
             for g_r, g_t in ((84, 0.025), (77, 0.045), (70, 0.065), (63, 0.085), (56, 0.105), (49, 0.125)):
                 c.create_oval(cx - g_r * sc, cy - g_r * sc, cx + g_r * sc, cy + g_r * sc, fill=_mix(bg, col, g_t), outline="")
         # ----------------------------------------------------------------------
