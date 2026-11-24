@@ -69,3 +69,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Tier cutoffs: Grandmaster = top 500, Legendary = top 100 with pyramid stars (★1 51-100, ★2 26-50, ★3 11-25, ★4 4-10, ★5 1-3; ★0 removed; RP minimums 5400..9000 kept). Leaderboard "TOP 20" tab is now "Legendary" (top 100, 5 pages of 20). Tier guide texts updated. Merged to main.
 - Files: study_tracker.py, tests/test_study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: leaderboard refresh is ~0.75s per rebuild (both tabs, pre-existing cost of row widgets); battle underdog bonus still keyed to top 20.
+
+## 2026-11-24 21:29 - Claude Code
+- Done: Battle underdog multiplier now 1.0 + min(1, max(0, rival RP - my RP) / 2000) (max x2.0), replacing rank-based tiers. Leaderboard tab renamed "👑 TOP 100". Merged to main.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: existing active battle keeps its stored win_rp.

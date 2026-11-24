@@ -1533,18 +1533,10 @@ class StudyTrackerApp:
         rv_rk, _, _, _ = get_rank_info(rv_mins, self.anim_tick, server_rank=slot_rank)
 
         my_mins = self.get_season_minutes()
-        my_rank, _, _ = self.get_my_server_rank(my_mins)
         my_today_min = self.get_day_seconds(self.current_date_str) // 60
 
-        # 상대가 나보다 상위 랭커일수록 언더독 승리 배당률 상승 (1.0배 ~ 1.5배)
-        if slot_rank <= 20 and my_rank > 20:
-            mult = 1.5
-        elif slot_rank < my_rank - 50:
-            mult = 1.3
-        elif slot_rank < my_rank:
-            mult = 1.15
-        else:
-            mult = 1.0
+        # 언더독 배당: 상대가 나보다 RP가 높을수록 상승 (2,000 RP 차이에서 최대 2.0배)
+        mult = 1.0 + min(1.0, max(0, rv_mins - my_mins) / 2000)
 
         win = tk.Toplevel(self.root)
         win.title(f"⚔ 1:1 라이벌 RP 데스매치 — vs {rv_name}")
@@ -2692,7 +2684,7 @@ class StudyTrackerApp:
 
         self.lb_all_btn = tk.Button(
             row2,
-            text="👑 Legendary",
+            text="👑 TOP 100",
             font=("맑은 고딕", 9, "bold"),
             bg=BG_BTN,
             fg=TEXT_SUB,
@@ -3423,7 +3415,7 @@ class StudyTrackerApp:
             if top1_e:
                 gap_parts.append(f"1위({top1_e['name']}) {top1_e['minutes']:,} RP")
             if my_srv_rank > LEGEND_RANK_CUT and last_e:
-                gap_parts.append(f"Legendary 진입 +{max(1, last_e['minutes'] - my_mins + 1):,} RP")
+                gap_parts.append(f"TOP 100 진입 +{max(1, last_e['minutes'] - my_mins + 1):,} RP")
             else:
                 gap_parts.append(f"★ 현재 서버 TOP {my_srv_rank}위!")
         else:
