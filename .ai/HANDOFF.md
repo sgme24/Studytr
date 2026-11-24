@@ -59,3 +59,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Main emblem canvas background is now a tier-colored radial vignette (dark_color/base_color); emblem's own glow is skipped on that canvas only. Tier guide/leaderboard emblems unchanged. Merged to main.
 - Files: study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: checked all tiers via screenshot render; not watched live for a rank-up transition.
+
+## 2026-11-24 21:12 - Claude Code
+- Done: Virtual server population x10 (~169k; top % unchanged, rank-gated GM/Legendary harder; live data now #1840, still Master). Main emblem shows a plate under the ribbon: "#rank" if <=200, else plain "1.1%". Merged to main.
+- Files: study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: nearby leaderboard names/slot_rp_mods now map to different slots (cosmetic); next-season difficulty tuning not done.

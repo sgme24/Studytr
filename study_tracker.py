@@ -263,7 +263,7 @@ SEASON_DAYS = 56
 
 
 def server_population(season: int) -> int:
-    return 15000 + (int(season) * 7919) % 6000
+    return 10 * (15000 + (int(season) * 7919) % 6000)  # ~17만 명: 상위 %는 그대로, 등수 기반 티어(GM/Legendary)만 어려워짐
 
 
 def default_server_user_name(slot_rank: int, season: int = 1) -> str:
@@ -4249,6 +4249,15 @@ class StudyTrackerApp:
 
         # CODM 랭크 휘장 본체 그리기
         self._draw_codm_rank_emblem(c, cx, cy_b, rk, sc)
+
+        # 휘장 아래 서버 등수 (200위 이내는 #등수, 그 밖은 상위 %)
+        srv_rank, n_pop_now, _ = self.get_my_server_rank()
+        rank_txt = f"#{srv_rank}" if srv_rank <= 200 else format_server_rank(srv_rank, n_pop_now).replace("상위 ", "")
+        t_id = c.create_text(cx, cy_b + 64 * sc, text=rank_txt, fill=rk["accent_color"], font=("맑은 고딕", 11, "bold"))
+        x0, y0, x1, y1 = c.bbox(t_id)
+        plate = c.create_rectangle(x0 - 10 * sc, y0 - 1 * sc, x1 + 10 * sc, y1 + 1 * sc,
+                                   fill=_mix(rk["dark_color"], "#000000", 0.5), outline=rk["accent_color"], width=1)
+        c.tag_lower(plate, t_id)
 
         # [Legendary ★3 이상] 라이트닝 아크 (휘장 주변에 튀는 스파크 체인)
         if t_idx == 6 and leg_lv >= 3:
