@@ -98,6 +98,15 @@ class TestStreakFreeze(Base):
         self.assertEqual(app.data["freeze_used_dates"], [])
 
 
+class TestExamBadge(unittest.TestCase):
+    def test_countdown_during_and_after(self):
+        d = datetime.date
+        self.assertEqual(st.exam_badge(d(2026, 11, 24)), "📝 시험 D-21  |  ")
+        self.assertEqual(st.exam_badge(d(2026, 12, 14)), "📝 시험 D-1  |  ")
+        self.assertEqual(st.exam_badge(d(2026, 12, 17)), "📝 시험 기간  |  ")
+        self.assertEqual(st.exam_badge(d(2026, 12, 18)), "")
+
+
 class TestUI(Base):
     def test_dialogs_and_modes_build(self):
         app = self.boot({"records": {D(0): rec(900)}})

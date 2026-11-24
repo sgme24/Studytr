@@ -402,6 +402,16 @@ def format_mins_kor(mins: int) -> str:
     return f"{h}시간 {rem}분" if (h and rem) else (f"{h}시간" if h else f"{rem}분")
 
 
+EXAM_START, EXAM_END = datetime.date(2026, 12, 15), datetime.date(2026, 12, 17)  # shortcut: 하드코딩, 다음 시험 때 날짜만 교체
+
+
+def exam_badge(today: datetime.date = None) -> str:
+    today = today or datetime.date.today()
+    if today < EXAM_START:
+        return f"📝 시험 D-{(EXAM_START - today).days}  |  "
+    return "📝 시험 기간  |  " if today <= EXAM_END else ""
+
+
 def format_mins_hm(mins: int) -> str:
     h, rem = max(0, int(mins)) // 60, max(0, int(mins)) % 60
     return f"{h}h {rem}m" if (h and rem) else (f"{h}h" if h else f"{rem}m")
@@ -3497,7 +3507,7 @@ class StudyTrackerApp:
         rank_badge = format_server_rank(my_srv_rank, n_pop)
 
         self.header_stats_lbl.configure(
-            text=f"연속 {streak}일  |  시즌 {format_hms(season_sec)}  |  서버 {rank_badge}  |  총 누적 {format_hms(total_sec)}"
+            text=f"{exam_badge()}연속 {streak}일  |  시즌 {format_hms(season_sec)}  |  서버 {rank_badge}  |  총 누적 {format_hms(total_sec)}"
         )
 
         hms_str = format_hms(today_sec)
