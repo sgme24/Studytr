@@ -44,3 +44,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Added exam D-day badge to header (EXAM_START/EXAM_END constants, exam 2026-12-15~17; hides after exam) + test. Merged to main.
 - Files: study_tracker.py, tests/test_study_tracker.py, .ai/HANDOFF.md
 - Not verified / next: dates are hardcoded on purpose; change the constants for the next exam.
+
+## 2026-11-24 20:56 - Claude Code
+- Done: Removed focus sessions and the mission system (no missions left; earned quest_rp kept). Header D-day replaced by a date-based exam progress bar in the left panel (EXAM_PREP_START 11-24 -> EXAM_START 12-15, hidden after 12-17). Mission button is now weekly goal + achievements. Merged to main.
+- Files: study_tracker.py, tests/test_study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: old data keys daily_quests/daily_focus_sessions left untouched in study_data.json (unused); exam dates are constants.

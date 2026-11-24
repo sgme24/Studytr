@@ -61,17 +61,12 @@ class TestSaveLoad(Base):
         self.assertEqual(app.data["streak_freezes"], 1)
 
 
-class TestMissions(Base):
-    def test_only_focus_mission_and_old_claims_dont_overcount(self):
-        app = self.boot({"daily_quests": {D(0): ["check_in", "daily_goal"]}, "records": {D(0): rec(4 * 3600)}})
-        self.assertEqual([m[0] for m in app.get_mission_status()], ["focus_1"])
-        self.assertTrue(app.mission_btn.cget("text").startswith("🎯 미션 0/1"))
-        app.set_focus_preset(25)
-        app._tick_focus(1501)
-        app.evaluate_progress(); app.evaluate_progress()
-        self.assertEqual(app.data["quest_rp"], 15)
+class TestPastQuestRP(Base):
+    def test_earned_quest_rp_survives_settlement_reconcile(self):
+        app = self.boot({"quest_rp": 110, "rp_bonus": 110, "records": {D(0): rec(600)}})
         app._reconcile_all_settlements()
-        self.assertEqual(app.data["rp_bonus"], 15)  # 정산 재계산이 미션 RP를 지우지 않음
+        self.assertEqual(app.data["rp_bonus"], 110)
+        self.assertTrue(app.goal_btn.cget("text").startswith("🎯 주간"))
 
 
 class TestSubjects(Base):
@@ -98,19 +93,21 @@ class TestStreakFreeze(Base):
         self.assertEqual(app.data["freeze_used_dates"], [])
 
 
-class TestExamBadge(unittest.TestCase):
-    def test_countdown_during_and_after(self):
+class TestExamProgress(unittest.TestCase):
+    def test_countdown_fill_during_and_after(self):
         d = datetime.date
-        self.assertEqual(st.exam_badge(d(2026, 11, 24)), "📝 시험 D-21  |  ")
-        self.assertEqual(st.exam_badge(d(2026, 12, 14)), "📝 시험 D-1  |  ")
-        self.assertEqual(st.exam_badge(d(2026, 12, 17)), "📝 시험 기간  |  ")
-        self.assertEqual(st.exam_badge(d(2026, 12, 18)), "")
+        self.assertEqual(st.exam_progress(d(2026, 11, 24)), ("📝 시험 D-21", 0.0))
+        label, frac = st.exam_progress(d(2026, 12, 14))
+        self.assertEqual(label, "📝 시험 D-1")
+        self.assertAlmostEqual(frac, 20 / 21)
+        self.assertEqual(st.exam_progress(d(2026, 12, 17))[1], 1.0)
+        self.assertIsNone(st.exam_progress(d(2026, 12, 18)))
 
 
 class TestUI(Base):
     def test_dialogs_and_modes_build(self):
         app = self.boot({"records": {D(0): rec(900)}})
-        app.open_stats_dialog(); app.open_missions_dialog(); app.open_tier_guide_dialog()
+        app.open_stats_dialog(); app.open_goals_dialog(); app.open_tier_guide_dialog()
         app.toggle_mini_mode(); app.toggle_mini_mode()
         app.toggle_stopwatch(); app.toggle_stopwatch()
         app.refresh_all_ui()
