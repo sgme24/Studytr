@@ -43,3 +43,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Updated `calendar/calendar_widget.py` so desktop mode raises to `HWND_TOPMOST` during the 5s startup grace, on re-launch (`AntigravityDesktopCalendarRaiseEvent`), when interacting with widget/dialogs, and on `Win+D`/desktop (`Shell_TrayWnd`/null fg), while tucking right below `_find_lowest_normal_window()` when other apps are active.
 - Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: User should re-run `캘린더위젯_실행.bat` or `캘린더 위젯.lnk` on live desktop after killing PID 13648.
+
+## 2026-11-25 13:15 - Antigravity
+- Done: Added `client_secret_*.json` to `.gitignore` to protect Google OAuth desktop client secrets stored in `calendar/`.
+- Files: `.gitignore`, `.ai/HANDOFF.md`
+- Not verified / next: Live widget + Google Calendar sync confirmed active (`calendar_token.json` and `calendar_data.json` populated).

@@ -11,3 +11,4 @@ calendar_data.json.broken-*.bak
 calendar_token.json
 calendar_token.json.tmp
 google_credentials.json
+client_secret_*.json
