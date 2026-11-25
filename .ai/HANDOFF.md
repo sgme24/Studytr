@@ -48,3 +48,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Added `client_secret_*.json` to `.gitignore` to protect Google OAuth desktop client secrets stored in `calendar/`.
 - Files: `.gitignore`, `.ai/HANDOFF.md`
 - Not verified / next: Live widget + Google Calendar sync confirmed active (`calendar_token.json` and `calendar_data.json` populated).
+
+## 2026-11-25 13:20 - Antigravity
+- Done: Fixed taskbar clicks (`Shell_TrayWnd`/`Shell_SecondaryTrayWnd`/null fg) raising the calendar widget to `HWND_TOPMOST`; added DWM cloaked check (`DWMWA_CLOAKED`) in `_find_lowest_normal_window()` and skipped redundant `SetWindowPos` calls when already placed below `lowest`.
+- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Live taskbar click behavior should be confirmed by user after restarting the widget.

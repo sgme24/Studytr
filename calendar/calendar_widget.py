@@ -744,6 +744,8 @@ class CalendarWidgetApp:
             "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
             "Windows.UI.Core.CoreWindow", "ApplicationFrameWindow",
         }
+        dwm = getattr(ctypes.windll, "dwmapi", None)
+        cloaked = ctypes.c_int(0)
         lowest = 0
 
         def _enum(hwnd, _):
@@ -758,6 +760,10 @@ class CalendarWidgetApp:
             ex = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
             if ex & (win32con.WS_EX_TOPMOST | win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_NOACTIVATE):
                 return
+            if dwm is not None:
+                cloaked.value = 0
+                if dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4) == 0 and cloaked.value:
+                    return
             l, t, r, b = win32gui.GetWindowRect(hwnd)
             if (r - l) < 80 or (b - t) < 80:
                 return
@@ -795,15 +801,18 @@ class CalendarWidgetApp:
                 if time.time() < self._startup_grace_until or is_own:
                     # 실행 직후 5초간 & 위젯 조작 중에는 탐색기 위에도 확실히 보이도록 최상위 유지
                     win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
-                elif fg == 0 or fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
-                    # 바탕화면/Win+D 상태에서는 Wallpaper Engine 위에서 숨지 않도록 최상위 유지
+                elif fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView"):
+                    # 바탕화면 포커스 상태에서는 Wallpaper Engine 위에서 숨지 않도록 최상위 유지
                     win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                 else:
                     lowest = self._find_lowest_normal_window()
                     if lowest:
-                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
-                        win32gui.SetWindowPos(self._hwnd, lowest, 0, 0, 0, 0, flags)
+                        ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
+                        if (ex & win32con.WS_EX_TOPMOST) or win32gui.GetWindow(lowest, win32con.GW_HWNDNEXT) != self._hwnd:
+                            win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+                            win32gui.SetWindowPos(self._hwnd, lowest, 0, 0, 0, 0, flags)
                     else:
+                        # 모든 일반 창이 최소화된 상태(Win+D 등)
                         win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
             else:
                 win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
