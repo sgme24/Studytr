@@ -33,3 +33,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Moved calendar widget files (`calendar_widget.py`, `캘린더위젯_실행.bat`) into `calendar/` subfolder, updated `ICON_FILE` fallback, made launcher batch check `pythonw`/`pyw`/`python`, and updated `tests/test_calendar_widget.py` import path.
 - Files: `calendar/calendar_widget.py`, `calendar/캘린더위젯_실행.bat`, `tests/test_calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Live Google OAuth browser sign-in and interactive Win+D desktop behavior remain unverified without `google_credentials.json`.
+
+## 2026-11-25 12:57 - Antigravity
+- Done: Fixed desktop widget disappearing behind File Explorer / Wallpaper Engine immediately on launch (`calendar/calendar_widget.py`): added 4s startup grace, kept active widget/owned dialogs on top, anchored desktop mode right above `Progman`/`WorkerW` (`SHELLDLL_DefView`) instead of blind `HWND_BOTTOM`, and added Windows single-instance mutex (`_acquire_single_instance`).
+- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Interactive desktop Z-order above Wallpaper Engine still requires user check on live desktop.

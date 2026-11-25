@@ -647,6 +647,7 @@ class CalendarWidgetApp:
         self.sync_state = "idle"  # "idle" | "syncing" | "ok" | "error"
         self.sync_message = ""
         self._hwnd = 0
+        self._startup_grace_until = time.time() + 4.0
         self._drag_origin = None
         self._resize_origin = None
         self._pill_hits: list[tuple[float, float, float, float, dict]] = []
@@ -728,6 +729,25 @@ class CalendarWidgetApp:
             pass
         self._apply_pin_mode()
 
+    @staticmethod
+    def _find_desktop_host() -> int:
+        """바탕화면 아이콘/Wallpaper Engine 바로 위 기준이 되는 최상위 데스크탑 창 핸들 반환."""
+        progman = win32gui.FindWindow("Progman", None)
+        if progman and win32gui.FindWindowEx(progman, 0, "SHELLDLL_DefView", None):
+            return progman
+        found = []
+
+        def _enum(hwnd, _):
+            if win32gui.GetClassName(hwnd) == "WorkerW":
+                if win32gui.FindWindowEx(hwnd, 0, "SHELLDLL_DefView", None):
+                    found.append(hwnd)
+
+        try:
+            win32gui.EnumWindows(_enum, None)
+        except Exception:
+            pass
+        return found[0] if found else progman
+
     def _apply_pin_mode(self) -> None:
         if sys.platform != "win32" or self.headless or not HAS_WIN32:
             return
@@ -743,9 +763,24 @@ class CalendarWidgetApp:
             elif mode == "desktop":
                 fg = win32gui.GetForegroundWindow()
                 fg_cls = win32gui.GetClassName(fg) if fg else ""
-                # Win+D로 바탕화면(WorkerW/Progman)이 포커스되면 위젯이 숨지 않도록 일시 최상위 유지
-                target = win32con.HWND_TOPMOST if fg_cls in ("WorkerW", "Progman") else win32con.HWND_BOTTOM
-                win32gui.SetWindowPos(self._hwnd, target, 0, 0, 0, 0, flags)
+                # 위젯 자신이나 모달 창이 포커스되어 있거나, 실행 직후 4초간은 가려지지 않게 유지
+                is_own = bool(fg and (fg == self._hwnd or win32gui.GetWindow(fg, win32con.GW_OWNER) == self._hwnd))
+                if is_own or time.time() < self._startup_grace_until:
+                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOP, 0, 0, 0, 0, flags)
+                elif fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView"):
+                    # Win+D로 바탕화면이 포커스되면 숨지 않도록 일시 최상위 유지
+                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                else:
+                    # 일반 창 아래 & 바탕화면/Wallpaper Engine 위 배치
+                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+                    host = self._find_desktop_host()
+                    if host:
+                        prev = win32gui.GetWindow(host, win32con.GW_HWNDPREV)
+                        if prev != self._hwnd:
+                            win32gui.SetWindowPos(self._hwnd, prev if prev else win32con.HWND_TOP, 0, 0, 0, 0, flags)
+                    else:
+                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_BOTTOM, 0, 0, 0, 0, flags)
             else:
                 win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
         except Exception:
@@ -1795,10 +1830,41 @@ class CalendarWidgetApp:
             pass
 
 
+def _acquire_single_instance() -> int | None:
+    """중복 실행 방지 뮤텍스 획득. 이미 실행 중이면 기존 창을 앞으로 띄우고 None 반환."""
+    if sys.platform != "win32":
+        return 1
+    k32 = ctypes.windll.kernel32
+    handle = k32.CreateMutexW(None, False, "AntigravityDesktopCalendarWidgetMutex")
+    if k32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        if HAS_WIN32:
+            hwnd = win32gui.FindWindow(None, "Desktop Calendar")
+            if hwnd:
+                try:
+                    win32gui.SetWindowPos(
+                        hwnd, win32con.HWND_TOP, 0, 0, 0, 0,
+                        win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW,
+                    )
+                    win32gui.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+        if handle:
+            k32.CloseHandle(handle)
+        return None
+    return handle
+
+
 def main() -> None:
-    root = tk.Tk()
-    CalendarWidgetApp(root)
-    root.mainloop()
+    mutex = _acquire_single_instance()
+    if mutex is None:
+        return
+    try:
+        root = tk.Tk()
+        CalendarWidgetApp(root)
+        root.mainloop()
+    finally:
+        if sys.platform == "win32" and isinstance(mutex, int) and mutex:
+            ctypes.windll.kernel32.CloseHandle(mutex)
 
 
 if __name__ == "__main__":
