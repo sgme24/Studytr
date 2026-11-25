@@ -28,3 +28,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Built Windows 11 dark desktop calendar widget (`calendar_widget.py`) + launcher (`캘린더위젯_실행.bat`) with stdlib OAuth2 PKCE Google Calendar v3 two-way sync, local fallback, Win+D-safe desktop Z-order pin mode, opacity/lock settings, search, and agenda drawer. Added 9 headless unit tests (`tests/test_calendar_widget.py`, 21/21 total tests passing) and archived 12 older handoff entries to `.ai/archive/HANDOFF-2026-11.md`.
 - Files: `calendar_widget.py`, `캘린더위젯_실행.bat`, `tests/test_calendar_widget.py`, `.gitignore`, `.ai/plan.md`, `.ai/HANDOFF.md`, `.ai/archive/HANDOFF-2026-11.md`
 - Not verified / next: Live Google OAuth browser sign-in and on-screen Windows 11 Win+D / visual rendering were not run interactively (OAuth requires user's `google_credentials.json`).
+
+## 2026-11-25 12:52 - Antigravity
+- Done: Moved calendar widget files (`calendar_widget.py`, `캘린더위젯_실행.bat`) into `calendar/` subfolder, updated `ICON_FILE` fallback, made launcher batch check `pythonw`/`pyw`/`python`, and updated `tests/test_calendar_widget.py` import path.
+- Files: `calendar/calendar_widget.py`, `calendar/캘린더위젯_실행.bat`, `tests/test_calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Live Google OAuth browser sign-in and interactive Win+D desktop behavior remain unverified without `google_credentials.json`.

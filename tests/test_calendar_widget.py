@@ -8,7 +8,7 @@ import tempfile
 import tkinter as tk
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "calendar"))
 import calendar_widget as cw
 
 

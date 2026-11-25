@@ -48,7 +48,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "calendar_data.json")
 TOKEN_FILE = os.path.join(BASE_DIR, "calendar_token.json")
 DEFAULT_CREDS_FILE = os.path.join(BASE_DIR, "google_credentials.json")
-ICON_FILE = os.path.join(BASE_DIR, "study_tracker.ico")
+_LOCAL_ICO = os.path.join(BASE_DIR, "calendar.ico")
+ICON_FILE = _LOCAL_ICO if os.path.exists(_LOCAL_ICO) else os.path.join(os.path.dirname(BASE_DIR), "study_tracker.ico")
 
 FONT_NAME = "맑은 고딕"
 GOOGLE_SCOPE = "https://www.googleapis.com/auth/calendar"
