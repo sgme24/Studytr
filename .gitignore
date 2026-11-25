@@ -5,3 +5,9 @@ study_data.json
 *.lnk
 study_data.json.tmp
 study_data.json.broken-*.bak
+calendar_data.json
+calendar_data.json.tmp
+calendar_data.json.broken-*.bak
+calendar_token.json
+calendar_token.json.tmp
+google_credentials.json

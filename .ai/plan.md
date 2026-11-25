@@ -51,3 +51,13 @@ Keep all existing RP/tier/settlement/battle/quest logic intact and preserve 100%
   - Mini widget progress/note labels update without errors.
   - `calculate_streak()` + `freeze_used_dates` + max-2 freeze cap + weekly comparison work deterministically.
 - Commit on branch `claude` and append an English entry to `.ai/HANDOFF.md`.
+
+
+---
+
+# Windows 11 Desktop Calendar Widget Plan (Antigravity)
+
+Target files: `calendar_widget.py`, `캘린더위젯_실행.bat`, `tests/test_calendar_widget.py` (work in `.worktrees/antigravity`, branch `antigravity`).
+- **UI**: Borderless dark Windows 11 desktop widget (`overrideredirect(True)`, `WS_EX_TOOLWINDOW`, `Win+D`-safe desktop Z-order pin mode, opacity slider, position/size lock, drag & resize). Matches the dark monthly grid aesthetic (`YYYY년 M월`, `∧`/`∨`, `오늘`, search `🔍`, settings `⚙`, agenda drawer `»`, `+` FAB, rounded multi-day/timed pills).
+- **Google Calendar v3 Sync**: Pure stdlib OAuth 2.0 Desktop PKCE flow (`urllib.request` + `http.server`) with background worker threads, local `google_cache` for instant startup, two-way CRUD, and offline local events fallback (`calendar_data.json`).
+- **Safety**: `calendar_data.json`, `calendar_token.json`, and `google_credentials.json` are git-ignored; JSON writes are atomic `.tmp` + `os.replace`, with `.broken-*.bak` backups on corruption.
