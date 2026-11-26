@@ -696,13 +696,7 @@ class StudyTrackerApp:
         my_today_min = self.get_day_seconds(self.current_date_str) // 60
         my_added_min = max(0, my_today_min - start_my_min)
 
-        # 배팅액별 배틀 시작 이후 필수 추가 공부시간 기준 (30RP:+20m, 60RP:+35m, 100RP:+60m, 150RP:+90m)
-        wager_extra_map = {30: 20, 60: 35, 100: 60, 150: 90}
-        req_extra = wager_extra_map.get(wager, max(20, int(round(wager * 0.6))))
-        fair_target = max(rv_base_target_min, start_my_min + req_extra)
-        saved_target = int(ab.get("rival_target_min", ab.get("effective_target_min", fair_target)))
-        # 이전 과도한 목표치(예: +110m)로 저장된 진행 중 배틀도 합리적인 기준(fair_target)으로 자동 보정
-        target_min = min(saved_target, fair_target) if saved_target > fair_target else max(saved_target, rv_base_target_min)
+        target_min = rv_base_target_min
         if ab.get("rival_target_min") != target_min:
             ab["rival_target_min"] = target_min
 
@@ -739,7 +733,7 @@ class StudyTrackerApp:
             "start_my_min": start_my_min,
             "my_today_min": my_today_min,
             "my_added_min": my_added_min,
-            "req_extra": req_extra,
+            "req_extra": 0,
             "wager": wager,
             "win_rp": win_rp,
             "can_win": can_win,
@@ -1494,7 +1488,7 @@ class StudyTrackerApp:
         self._center_window(win, 680, 560)
 
     def open_rival_battle_dialog(self, slot_rank: int = None):
-        """리더보드에서 선택한 라이벌과 RP를 걸고 오늘의 순공시간으로 1:1 승부를 벌이는 모달 (1일 1회 제한 & 신청 시점 이후 추가 공부 필수)"""
+        """리더보드에서 선택한 라이벌과 RP를 걸고 오늘의 순공시간으로 1:1 승부를 벌이는 모달 (1일 1회 제한)"""
         ab = self.data.get("active_battle")
 
         # 이미 진행 중인 배틀이 있을 때 해당 배틀 현황/결판 모달 표시
@@ -1557,8 +1551,8 @@ class StudyTrackerApp:
 
         tk.Label(
             win,
-            text="· 하루에 단 1번만 도전할 수 있으며, 이미 공부해 둔 시간으로 날로 먹는 것은 불가능합니다.\n"
-                 "· 배틀 신청 시 상대도 자극받아 각성하므로, 지금부터 추가로 더 공부해서 목표치를 돌파해야 승리합니다!",
+            text="· 하루에 단 1번만 도전할 수 있으며, 오늘 내 순공시간이 상대의 일일 목표를 돌파하면 승리합니다!\n"
+                 "· 베팅 RP가 클수록 승리 시 얻는 보상과 패배 시 차감되는 리스크가 함께 커집니다.",
             font=("맑은 고딕", 9),
             bg=BG_PANEL,
             fg=TEXT_SUB,
@@ -1600,10 +1594,10 @@ class StudyTrackerApp:
             fg="#38BDF8",
         ).pack(anchor="w", pady=(self.S(3), 0))
 
-        # 베팅 RP 선택 (걸린 RP가 클수록 지금부터 추가로 더 많이 공부해야만 승리 가능!)
+        # 베팅 RP 선택
         tk.Label(
             win,
-            text="걸고 싸울 판돈(베팅 RP) & 승리 조건 선택 :",
+            text="걸고 싸울 판돈(베팅 RP) 선택 :",
             font=("맑은 고딕", 9, "bold"),
             bg=BG_PANEL,
             fg=TEXT_MAIN,
@@ -1613,23 +1607,19 @@ class StudyTrackerApp:
         w_frame = tk.Frame(win, bg=BG_PANEL)
         w_frame.pack(fill="x", pady=(0, self.S(12)))
 
-        # (wager_rp, extra_req_mins, label_title)
         wager_specs = [
-            (30, 20, "30 RP (단기 스퍼트)"),
-            (60, 35, "60 RP (자존심 매치)"),
-            (100, 60, "100 RP (데스매치)"),
-            (150, 90, "150 RP (올인 혈투)"),
+            (30, "30 RP (단기 스퍼트)"),
+            (60, "60 RP (자존심 매치)"),
+            (100, "100 RP (데스매치)"),
+            (150, "150 RP (올인 혈투)"),
         ]
-        target_by_wager = {}
-        for w_val, req_extra, w_label in wager_specs:
-            # 승리 목표 시간은 반드시 (상대 원래 목표)와 (내 현재 오늘 순공 + req_extra분) 중 큰 값!
-            eff_target = max(rv_base_target_min, my_today_min + req_extra)
-            need_more = eff_target - my_today_min
-            target_by_wager[w_val] = eff_target
+        need_more = max(0, rv_base_target_min - my_today_min)
+        goal_hint = "이미 목표 돌파!" if need_more == 0 else f"앞으로 +{need_more}분"
+        for w_val, w_label in wager_specs:
             win_amt = int(round(w_val * mult))
             tk.Radiobutton(
                 w_frame,
-                text=f"{w_label} : 승리 목표 {eff_target}분 (지금부터 +{need_more}분 추가 공부)  →  승: 나 +{win_amt}/상대 -{win_amt} · 패 -{w_val} RP",
+                text=f"{w_label} : 승리 목표 {rv_base_target_min}분 ({goal_hint})  →  승: 나 +{win_amt}/상대 -{win_amt} · 패 -{w_val} RP",
                 variable=wager_var,
                 value=w_val,
                 font=("맑은 고딕", 9, "bold" if w_val == 60 else "normal"),
@@ -1643,7 +1633,7 @@ class StudyTrackerApp:
         def confirm_battle():
             wager = int(wager_var.get())
             win_rp = int(round(wager * mult))
-            eff_target = target_by_wager.get(wager, max(rv_base_target_min, my_today_min + 35))
+            eff_target = rv_base_target_min
             self.data["active_battle"] = {
                 "date": self.current_date_str,
                 "slot_rank": slot_rank,
@@ -1773,7 +1763,7 @@ class StudyTrackerApp:
         lead_diff = my_today_min - rv_today_min
         lead_str = f"내가 +{lead_diff}분 리드 중" if lead_diff >= 0 else f"상대가 +{abs(lead_diff)}분 앞서는 중"
         tk.Label(
-            box, text=f"▶ 라이벌 ({rv_name}) : 오늘 {rv_today_min}분 (🔥 배틀 각성 열공중 · 평소 {rv_base_target}m→{rv_target_min}m)  ·  총 {rv_live_rp:,} RP",
+            box, text=f"▶ 라이벌 ({rv_name}) : 오늘 {rv_today_min}분 (🔥 배틀 열공중 · 목표 {rv_target_min}m)  ·  총 {rv_live_rp:,} RP",
             font=("맑은 고딕", 9, "bold"), bg=BG_MAIN, fg="#F87171"
         ).pack(anchor="w", pady=(self.S(3), 0))
 
