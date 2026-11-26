@@ -775,6 +775,19 @@ class CalendarWidgetApp:
             pass
         return lowest
 
+    def _open_modal_hwnds(self) -> list[int]:
+        hwnds = []
+        for w in self.root.winfo_children():
+            if isinstance(w, tk.Toplevel):
+                try:
+                    if w.winfo_exists():
+                        wid = w.winfo_id()
+                        par = win32gui.GetParent(wid) if HAS_WIN32 else 0
+                        hwnds.append(par if par else wid)
+                except Exception:
+                    pass
+        return hwnds
+
     def _apply_pin_mode(self) -> None:
         if sys.platform != "win32" or self.headless or not HAS_WIN32:
             return
@@ -791,14 +804,25 @@ class CalendarWidgetApp:
 
         mode = self.data.get("pin_mode", "desktop")
         flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
+        modal_hwnds = self._open_modal_hwnds()
         try:
             if mode == "topmost":
-                win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                if modal_hwnds:
+                    for mh in modal_hwnds:
+                        win32gui.SetWindowPos(mh, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                    win32gui.SetWindowPos(self._hwnd, modal_hwnds[-1], 0, 0, 0, 0, flags)
+                else:
+                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
             elif mode == "desktop":
                 fg = win32gui.GetForegroundWindow()
                 fg_cls = win32gui.GetClassName(fg) if fg else ""
                 is_own = bool(fg and (fg == self._hwnd or win32gui.GetWindow(fg, win32con.GW_OWNER) == self._hwnd))
-                if time.time() < self._startup_grace_until or is_own:
+                if modal_hwnds:
+                    # 설정/일정 모달이 열려 있을 때는 모달이 항상 캘린더 위에 오도록 배치
+                    for mh in modal_hwnds:
+                        win32gui.SetWindowPos(mh, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                    win32gui.SetWindowPos(self._hwnd, modal_hwnds[-1], 0, 0, 0, 0, flags)
+                elif time.time() < self._startup_grace_until or is_own:
                     # 실행 직후 5초간 & 위젯 조작 중에는 탐색기 위에도 확실히 보이도록 최상위 유지
                     win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                 elif fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView"):
@@ -1494,6 +1518,11 @@ class CalendarWidgetApp:
         win.configure(bg=BG_PANEL)
         win.transient(self.root)
         win.grab_set()
+        if not self.headless:
+            try:
+                win.attributes("-topmost", True)
+            except tk.TclError:
+                pass
         if os.path.exists(ICON_FILE):
             try:
                 win.iconbitmap(ICON_FILE)
@@ -1502,6 +1531,8 @@ class CalendarWidgetApp:
         rx = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - w) // 2)
         ry = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - h) // 2)
         win.geometry(f"{w}x{h}+{max(20, rx)}+{max(20, ry)}")
+        if not self.headless:
+            win.lift()
 
     def open_event_dialog(self, ev: dict | None = None, default_date: str | None = None) -> None:
         is_new = ev is None

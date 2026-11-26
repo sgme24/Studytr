@@ -53,3 +53,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Fixed taskbar clicks (`Shell_TrayWnd`/`Shell_SecondaryTrayWnd`/null fg) raising the calendar widget to `HWND_TOPMOST`; added DWM cloaked check (`DWMWA_CLOAKED`) in `_find_lowest_normal_window()` and skipped redundant `SetWindowPos` calls when already placed below `lowest`.
 - Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Live taskbar click behavior should be confirmed by user after restarting the widget.
+
+## 2026-11-26 14:37 - Antigravity
+- Done: Fixed calendar widget rising above its own Settings/Event/Search `Toplevel` modals (`_open_modal_hwnds()`, `attributes("-topmost", True)` on modals, and placing `_hwnd` behind open modal HWNDs in `_apply_pin_mode()`).
+- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified modal Z-order programmatically; live user restart needed if an old `pythonw.exe` instance is running.
