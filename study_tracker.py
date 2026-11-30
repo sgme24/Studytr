@@ -4,6 +4,8 @@ import json
 import math
 import os
 import random
+import shutil
+import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -470,6 +472,14 @@ class StudyTrackerApp:
         self.shockwaves = []
         self.floating_texts = []
         self.celebration_particles = []
+        self._raise_event = None
+        if sys.platform == "win32":
+            try:
+                self._raise_event = ctypes.windll.kernel32.CreateEventW(
+                    None, False, False, "AntigravityStudyTrackerRaiseEvent"
+                )
+            except Exception:
+                self._raise_event = None
 
         self.setup_styles()
         self.build_ui()
@@ -543,6 +553,10 @@ class StudyTrackerApp:
             try:
                 with open(DATA_FILE, "r", encoding="utf-8") as f:
                     loaded = json.load(f)
+                try:
+                    shutil.copy2(DATA_FILE, DATA_FILE + ".bak")
+                except Exception:
+                    pass
                 for k, v in default_data.items():
                     loaded.setdefault(k, v)
                 for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes"):  # 제거된 기능 잔재
@@ -2848,6 +2862,15 @@ class StudyTrackerApp:
             self.refresh_all_ui()
 
     def update_timer_loop(self):
+        if sys.platform == "win32" and self._raise_event:
+            try:
+                if ctypes.windll.kernel32.WaitForSingleObject(self._raise_event, 0) == 0:
+                    self.root.deiconify()
+                    self.root.lift()
+                    self.root.focus_force()
+            except Exception:
+                pass
+
         now = datetime.datetime.now()
         today_str = now.strftime("%Y-%m-%d")
 
@@ -4652,10 +4675,47 @@ class StudyTrackerApp:
                 gem(start_x + s_i * gap, cy - 27 * sc, 3.4 * sc, _mix(acc, "#FFFFFF", 0.55), acc)
     def on_close(self):
         self.save_data()
+        if sys.platform == "win32" and self._raise_event:
+            try:
+                ctypes.windll.kernel32.CloseHandle(self._raise_event)
+            except Exception:
+                pass
+            self._raise_event = None
         self.root.destroy()
 
 
+def _acquire_single_instance():
+    """중복 실행 방지 뮤텍스. 이미 실행 중이면 기존 창을 앞으로 띄우고 None 반환."""
+    if sys.platform != "win32":
+        return 1
+    k32 = ctypes.windll.kernel32
+    handle = k32.CreateMutexW(None, False, "AntigravityStudyTrackerMutex")
+    if k32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerRaiseEvent")
+        if evt:
+            k32.SetEvent(evt)
+            k32.CloseHandle(evt)
+        try:
+            u32 = ctypes.windll.user32
+            hwnd = u32.FindWindowW(None, "Study Tracker")
+            if hwnd:
+                u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                u32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+        if handle:
+            k32.CloseHandle(handle)
+        return None
+    return handle
+
+
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = StudyTrackerApp(root)
-    root.mainloop()
+    mutex = _acquire_single_instance()
+    if mutex is not None:
+        try:
+            root = tk.Tk()
+            app = StudyTrackerApp(root)
+            root.mainloop()
+        finally:
+            if sys.platform == "win32" and isinstance(mutex, int) and mutex:
+                ctypes.windll.kernel32.CloseHandle(mutex)

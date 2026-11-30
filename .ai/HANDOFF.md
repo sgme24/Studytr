@@ -63,3 +63,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Removed the mandatory post-battle-start extra study requirement (`req_extra` / `지금부터 +n분 추가 공부`) from 1:1 rival battles in `study_tracker.py` so battle win targets use the rival's daily target (`rv_base_target_min`) directly even when started late at night.
 - Files: `study_tracker.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified `py_compile` and headless `_get_active_battle_snapshot()` target calculation; interactive battle dialog click-through was not tested visually.
+
+## 2026-12-01 08:38 - Antigravity
+- Done: Added Windows single-instance mutex + window-raise event (`_acquire_single_instance`) and startup `.bak` backup (`study_data.json.bak`) in `study_tracker.py`, plus `.gitignore` update, to prevent duplicate instances from overwriting `study_data.json`.
+- Files: `study_tracker.py`, `.gitignore`, `.ai/HANDOFF.md`
+- Not verified / next: Verified `py_compile`, mutex duplicate rejection, and headless app init; live OneDrive version-history restore of user's `2026-12-01` morning session cannot be performed without user's Microsoft auth.
