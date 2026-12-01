@@ -68,3 +68,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Added Windows single-instance mutex + window-raise event (`_acquire_single_instance`) and startup `.bak` backup (`study_data.json.bak`) in `study_tracker.py`, plus `.gitignore` update, to prevent duplicate instances from overwriting `study_data.json`.
 - Files: `study_tracker.py`, `.gitignore`, `.ai/HANDOFF.md`
 - Not verified / next: Verified `py_compile`, mutex duplicate rejection, and headless app init; live OneDrive version-history restore of user's `2026-12-01` morning session cannot be performed without user's Microsoft auth.
+
+## 2026-12-01 09:01 - Antigravity
+- Done: Hardened `_acquire_single_instance()` with `WinDLL("kernel32", use_last_error=True)`, `c_void_p` handle typing, `ctypes.get_last_error()`, and `FindWindowW(None, "Study Tracker")` check so pre-patch instances also block duplicates.
+- Files: `study_tracker.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified `py_compile` and duplicate mutex rejection; user needs to close existing duplicate windows and relaunch once.

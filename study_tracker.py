@@ -4685,26 +4685,29 @@ class StudyTrackerApp:
 
 
 def _acquire_single_instance():
-    """중복 실행 방지 뮤텍스. 이미 실행 중이면 기존 창을 앞으로 띄우고 None 반환."""
+    """중복 실행 방지 뮤텍스 + 기존 창 체크. 이미 실행 중이면 기존 창을 앞으로 띄우고 None 반환."""
     if sys.platform != "win32":
         return 1
-    k32 = ctypes.windll.kernel32
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    u32 = ctypes.windll.user32
+    existing_hwnd = u32.FindWindowW(None, "Study Tracker")
     handle = k32.CreateMutexW(None, False, "AntigravityStudyTrackerMutex")
-    if k32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+    err = ctypes.get_last_error()
+    if err == 183 or existing_hwnd:  # ERROR_ALREADY_EXISTS or pre-patch window already open
         evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerRaiseEvent")
         if evt:
             k32.SetEvent(evt)
             k32.CloseHandle(evt)
         try:
-            u32 = ctypes.windll.user32
-            hwnd = u32.FindWindowW(None, "Study Tracker")
+            hwnd = existing_hwnd or u32.FindWindowW(None, "Study Tracker")
             if hwnd:
                 u32.ShowWindow(hwnd, 9)  # SW_RESTORE
                 u32.SetForegroundWindow(hwnd)
         except Exception:
             pass
         if handle:
-            k32.CloseHandle(handle)
+            k32.CloseHandle(ctypes.c_void_p(handle))
         return None
     return handle
 
@@ -4718,4 +4721,4 @@ if __name__ == "__main__":
             root.mainloop()
         finally:
             if sys.platform == "win32" and isinstance(mutex, int) and mutex:
-                ctypes.windll.kernel32.CloseHandle(mutex)
+                ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(mutex))
