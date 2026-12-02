@@ -2229,13 +2229,6 @@ class StudyTrackerApp:
                          padx=self.S(kw.pop("padx", 8)), pady=self.S(2), cursor="hand2", command=cmd, **kw)
 
     def build_motivation_widgets(self, parent):
-        self.subject_btn = tk.Menubutton(parent, text="", font=("맑은 고딕", 9), bg=BG_BTN, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
-                                         activeforeground=TEXT_MAIN, relief="flat", pady=self.S(2), cursor="hand2")
-        self.subject_btn.pack(fill="x", pady=(self.S(8), 0))
-        self.subject_menu = tk.Menu(self.subject_btn, tearoff=0, bg=BG_PANEL, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER,
-                                    activeforeground=TEXT_MAIN, postcommand=self._fill_subject_menu)
-        self.subject_btn["menu"] = self.subject_menu
-
         self.exam_box = tk.Frame(parent, bg=BG_PANEL)
         self.exam_box.pack(fill="x", pady=(self.S(8), 0))
         self.exam_lbl = tk.Label(self.exam_box, text="", font=("맑은 고딕", 9, "bold"), bg=BG_PANEL, fg=TEXT_MAIN, anchor="w")
@@ -2248,8 +2241,6 @@ class StudyTrackerApp:
         self.goal_btn.pack(fill="x", pady=(self.S(8), 0))
 
     def refresh_motivation_ui(self, streak: int = None):
-        self.subject_btn.configure(text=f"📚 {self.data['current_subject']} ▾")
-
         # 미니 위젯 HUD: 오늘 목표 진행
         frac = self.get_day_seconds(self.current_date_str) / 60 / max(1, self.get_daily_goal_mins())
         streak = self.calculate_streak() if streak is None else streak
@@ -2300,18 +2291,6 @@ class StudyTrackerApp:
         self.save_data()
         self.refresh_motivation_ui()
         return True
-
-    def _fill_subject_menu(self):
-        from tkinter import simpledialog
-        m, cur = self.subject_menu, self.data["current_subject"]
-        m.delete(0, "end")
-        for s in self.data["subjects"]:
-            m.add_command(label=("● " if s == cur else "    ") + s, command=lambda s=s: self.set_subject(s))
-        m.add_separator()
-        m.add_command(label="＋ 과목 추가…", command=lambda: self.add_subject(
-            simpledialog.askstring("과목 추가", "새 과목 이름:", parent=self.root)))
-        if cur != "일반":
-            m.add_command(label=f"－ '{cur}' 삭제", command=lambda: self.remove_subject(cur))
 
     def get_subject_breakdown(self, start: str, end: str) -> dict:
         """[start, end] 기간의 과목별 초. 과목 태그가 없는 예전 기록은 '일반'으로 집계."""
