@@ -38,3 +38,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`
 - Not verified / next: User should restart any already-open `Study Tracker` instance once to activate `AntigravityStudyTrackerToggleEvent` and `study_data.json.status` live updates; interactive desktop rendering not visually inspected from agent shell.
+
+## 2026-12-03 06:23 - Antigravity
+- Done: Handled Google OAuth 7-day testing refresh-token expiry (`invalid_grant`) in `calendar/calendar_widget.py` by clearing the expired token file (preserving cached events), surfacing a clear re-login + "앱 게시" message, and auto-opening Settings on manual sync failure. Aligned `study_widget/study_widget.py` default position directly beneath `calendar_data.json`'s geometry so it doesn't overlap resized calendars.
+- Files: `calendar/calendar_widget.py`, `study_widget/study_widget.py`, `tests/test_calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: User needs to re-authenticate Google Calendar once (and optionally click "앱 게시" in Google Cloud Console Audience page to remove 7-day expiry) and launch `study_widget/스터디 위젯.lnk`.

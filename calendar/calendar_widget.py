@@ -532,7 +532,22 @@ class GoogleCalendarClient:
             }
             if client_secret:
                 payload["client_secret"] = client_secret
-            refreshed = self._post_form(token_uri, payload)
+            try:
+                refreshed = self._post_form(token_uri, payload)
+            except GoogleAuthError as exc:
+                if "invalid_grant" in str(exc):
+                    self._token_data = None
+                    if os.path.exists(self.token_file):
+                        try:
+                            os.remove(self.token_file)
+                        except OSError:
+                            pass
+                    raise GoogleAuthError(
+                        "구글 로그인 토큰이 만료되었습니다 (테스트 앱 7일 제한).\n"
+                        "설정 창에서 [구글 계정 연동]을 눌러 다시 로그인해 주세요.\n"
+                        "※ 매주 만료를 없애려면 Google Cloud 콘솔 → 대상(Audience) → [앱 게시]를 클릭하세요."
+                    ) from exc
+                raise
             tok["access_token"] = refreshed["access_token"]
             tok["expires_at"] = time.time() + int(refreshed.get("expires_in", 3600))
             _atomic_write_json(self.token_file, tok)
@@ -1444,6 +1459,8 @@ class CalendarWidgetApp:
         self._refresh_sync_indicator()
         if manual:
             messagebox.showerror("Google Calendar 동기화 오류", msg, parent=self.root)
+            if not self.client.is_connected:
+                self.open_settings_dialog()
 
     # --------------------------------------------------------------------------
     # 일정 추가/수정/삭제 (로컬 + Google 연동)

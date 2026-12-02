@@ -4,6 +4,7 @@ import ctypes
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -276,9 +277,19 @@ class StudyWidgetApp:
                 pass
 
         scr_w = self.root.winfo_screenwidth()
+        scr_h = self.root.winfo_screenheight()
         w, h = self.S(344), self.S(150)
         def_x = max(12, scr_w - w - self.S(24))
         def_y = self.S(492)
+        cal_geom = _read_json_readonly(os.path.join(ROOT_DIR, "calendar", "calendar_data.json")).get("geometry")
+        m = re.match(r"^(\d+)x(\d+)([+-]-?\d+)([+-]-?\d+)$", str(cal_geom or ""))
+        if m:
+            cw, ch = int(m.group(1)), int(m.group(2))
+            cx = int(m.group(3).lstrip("+"))
+            cy = int(m.group(4).lstrip("+"))
+            if cy + ch + self.S(12) + h <= scr_h - self.S(40):
+                def_x = max(12, min(scr_w - w - 8, cx + cw - w))
+                def_y = max(12, cy + ch + self.S(12))
         geom = self.config.get("geometry") or f"{w}x{h}+{def_x}+{def_y}"
         self.root.geometry(geom)
 

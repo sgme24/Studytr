@@ -228,6 +228,25 @@ class TestCalendarAppHeadless(unittest.TestCase):
         app.open_settings_dialog()
         self.assertGreaterEqual(len(app.root.winfo_children()), 3)
 
+    def test_invalid_grant_clears_expired_token(self):
+        tok_path = os.path.join(self.tmp, "tok.json")
+        with open(tok_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "access_token": "old",
+                "refresh_token": "revoked",
+                "expires_at": 0,
+                "client_id": "cid",
+                "client_secret": "sec",
+            }, f)
+        client = cw.GoogleCalendarClient(tok_path, cw.DEFAULT_CREDS_FILE)
+        self.assertTrue(client.is_connected)
+        client._post_form = lambda *a, **k: (_ for _ in ()).throw(cw.GoogleAuthError("400: invalid_grant"))
+        with self.assertRaises(cw.GoogleAuthError) as ctx:
+            client._ensure_access_token()
+        self.assertIn("만료", str(ctx.exception))
+        self.assertFalse(client.is_connected)
+        self.assertFalse(os.path.exists(tok_path))
+
 
 if __name__ == "__main__":
     unittest.main()
