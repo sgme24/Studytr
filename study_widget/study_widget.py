@@ -186,6 +186,8 @@ def compute_tracker_snapshot(
     rk, cur_in, step_span, _ = st.get_rank_info(rp, anim_tick, server_rank=srv_rank)
     rank_label = st.format_server_rank(srv_rank, n_pop, rp=rp)
     goal_mins = max(1, int(rk.get("daily_goal_min", 60)))
+    ab = data.get("active_battle")
+    battle = status.get("battle") if isinstance(ab, dict) and ab.get("date") == today_str == status.get("date") else None
 
     return {
         "is_running": is_running,
@@ -199,6 +201,7 @@ def compute_tracker_snapshot(
         "rank_label": rank_label,
         "subject": subject,
         "goal_mins": goal_mins,
+        "battle": battle,
     }
 
 
@@ -690,6 +693,15 @@ class StudyWidgetApp:
         goal_pct = min(999, int((snap["today_sec"] / 60.0) / snap["goal_mins"] * 100))
         if time.time() < self._hint_until and self._hint_text:
             self.sub_lbl.config(text=self._hint_text, fg="#F59E0B")
+        elif snap["battle"]:
+            b, my_min = snap["battle"], snap["today_sec"] // 60
+            gap = my_min - int(b.get("rv_min", 0))
+            if my_min >= int(b.get("target_min", 10**9)):
+                self.sub_lbl.config(text="⚔ 승리! 본체에서 수령", fg=GREEN_RUN)
+            else:
+                sign = "+" if gap >= 0 else "-"
+                self.sub_lbl.config(text=f"⚔ {b.get('rival', '상대')} {sign}{st.format_mins_hm(abs(gap))}",
+                                    fg=GREEN_RUN if gap >= 0 else "#F87171")
         elif running:
             self.sub_lbl.config(text=f"● {snap['subject']} · {goal_pct}%", fg=GREEN_RUN)
         else:

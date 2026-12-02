@@ -102,6 +102,21 @@ class TestStudyWidget(unittest.TestCase):
         self.assertEqual(len(baks), 1)
         self.assertIsNotNone(app.load_warning)
 
+    def test_battle_gap_shown_and_tracker_writes_it(self):
+        today = datetime.date.today().strftime("%Y-%m-%d")
+        with open(self.data_file, "w", encoding="utf-8") as f:
+            json.dump({"records": {today: {"seconds": 90 * 60}},
+                       "active_battle": {"date": today, "slot_rank": 1, "wager_rp": 60, "win_rp": 120}}, f)
+        with open(self.data_file + ".status", "w", encoding="utf-8") as f:
+            json.dump({"date": today, "battle": {"rival": "R", "rv_min": 120, "target_min": 300}}, f)
+        app = sw.StudyWidgetApp(self._new_root(), data_file=self.data_file, config_file=self.cfg_file,
+                                alive_fn=lambda: False, headless=True)
+        self.assertEqual(app.sub_lbl.cget("text"), "⚔ R -30m")
+
+        st.StudyTrackerApp(self._new_root())  # 본체가 실제 배틀 격차를 .status에 기록
+        with open(self.data_file + ".status", encoding="utf-8") as f:
+            self.assertIn("rv_min", json.load(f)["battle"])
+
     def test_tracker_toggle_updates_status_sidecar(self):
         r = self._new_root()
         tracker = st.StudyTrackerApp(r)

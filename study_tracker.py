@@ -982,6 +982,9 @@ class StudyTrackerApp:
                 "date": today_str,
                 "subject": self.data.get("current_subject") or "일반",
             }
+            bs = self._get_active_battle_snapshot()
+            if bs:  # 위젯이 배틀 격차를 보여줄 수 있게 라이벌 현재 순공을 함께 기록
+                payload["battle"] = {"rival": bs["rv_name"], "rv_min": bs["rv_today_min"], "target_min": bs["target_min"]}
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False)
             os.replace(tmp, st_path)
@@ -2901,6 +2904,7 @@ class StudyTrackerApp:
             self._last_lb_refresh_min = cur_min_stamp
             self.refresh_timer_and_character_labels()
             self.refresh_leaderboard_ui()
+            self._write_live_status()
 
         if self.is_running and self.last_tick_time is not None:
             delta = (now - self.last_tick_time).total_seconds()
