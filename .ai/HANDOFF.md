@@ -33,3 +33,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Updated `format_server_rank`, header/profile rank badges, leaderboard rows, and emblem rank plate in `study_tracker.py` so Master+ (`>= 3,000 RP`) displays exact server rank (`N위` / `N등` / `#N`) instead of percentage.
 - Files: `study_tracker.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified `py_compile`, `format_server_rank()` assertions, and headless UI refresh; live GUI screenshot not checked.
+
+## 2026-12-03 06:15 - Antigravity
+- Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
+- Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`
+- Not verified / next: User should restart any already-open `Study Tracker` instance once to activate `AntigravityStudyTrackerToggleEvent` and `study_data.json.status` live updates; interactive desktop rendering not visually inspected from agent shell.

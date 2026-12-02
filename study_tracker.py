@@ -6,6 +6,7 @@ import os
 import random
 import shutil
 import sys
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -473,18 +474,24 @@ class StudyTrackerApp:
         self.floating_texts = []
         self.celebration_particles = []
         self._raise_event = None
+        self._toggle_event = None
         if sys.platform == "win32":
             try:
                 self._raise_event = ctypes.windll.kernel32.CreateEventW(
                     None, False, False, "AntigravityStudyTrackerRaiseEvent"
                 )
+                self._toggle_event = ctypes.windll.kernel32.CreateEventW(
+                    None, False, False, "AntigravityStudyTrackerToggleEvent"
+                )
             except Exception:
                 self._raise_event = None
+                self._toggle_event = None
 
         self.setup_styles()
         self.build_ui()
         self.check_and_run_midnight_settlements(notify=True)
         self.refresh_all_ui()
+        self._write_live_status()
 
         self.update_timer_loop()
         self.update_animation_loop()
@@ -962,6 +969,25 @@ class StudyTrackerApp:
 
         self._center_window(win, 340, 180)
 
+    def _write_live_status(self):
+        try:
+            today_str = datetime.date.today().strftime("%Y-%m-%d")
+            st_path = DATA_FILE + ".status"
+            tmp = st_path + ".tmp"
+            payload = {
+                "is_running": bool(self.is_running),
+                "anchor_epoch": time.time(),
+                "anchor_day_sec": self.get_day_seconds(today_str),
+                "anchor_season_sec": int(self.data.get("season_seconds", 0)),
+                "date": today_str,
+                "subject": self.data.get("current_subject") or "일반",
+            }
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False)
+            os.replace(tmp, st_path)
+        except Exception:
+            pass
+
     def save_data(self):
         try:
             tmp = DATA_FILE + ".tmp"  # 임시 파일에 다 쓴 뒤 교체 → 저장 중 꺼져도 원본은 온전
@@ -972,6 +998,7 @@ class StudyTrackerApp:
             os.replace(tmp, DATA_FILE)
         except Exception as e:
             print("Save error:", e)
+        self._write_live_status()
 
     def get_day_record(self, date_str: str) -> dict:
         if date_str not in self.data["records"]:
@@ -2853,6 +2880,7 @@ class StudyTrackerApp:
             self.last_tick_time = datetime.datetime.now()
             self.start_btn.configure(text="⏸ 정지", bg="#3F3F46", fg="#FFFFFF", activebackground="#52525B")
             self.mini_start_btn.configure(text="⏸ 정지", bg="#3F3F46", fg="#FFFFFF", activebackground="#52525B")
+            self._write_live_status()
         else:
             self.is_running = False
             self.last_tick_time = None
@@ -2862,14 +2890,21 @@ class StudyTrackerApp:
             self.refresh_all_ui()
 
     def update_timer_loop(self):
-        if sys.platform == "win32" and self._raise_event:
-            try:
-                if ctypes.windll.kernel32.WaitForSingleObject(self._raise_event, 0) == 0:
-                    self.root.deiconify()
-                    self.root.lift()
-                    self.root.focus_force()
-            except Exception:
-                pass
+        if sys.platform == "win32":
+            if self._raise_event:
+                try:
+                    if ctypes.windll.kernel32.WaitForSingleObject(self._raise_event, 0) == 0:
+                        self.root.deiconify()
+                        self.root.lift()
+                        self.root.focus_force()
+                except Exception:
+                    pass
+            if self._toggle_event:
+                try:
+                    if ctypes.windll.kernel32.WaitForSingleObject(self._toggle_event, 0) == 0:
+                        self.toggle_stopwatch()
+                except Exception:
+                    pass
 
         now = datetime.datetime.now()
         today_str = now.strftime("%Y-%m-%d")
@@ -4675,13 +4710,17 @@ class StudyTrackerApp:
             for s_i in range(sub_idx):
                 gem(start_x + s_i * gap, cy - 27 * sc, 3.4 * sc, _mix(acc, "#FFFFFF", 0.55), acc)
     def on_close(self):
+        self.is_running = False
         self.save_data()
-        if sys.platform == "win32" and self._raise_event:
-            try:
-                ctypes.windll.kernel32.CloseHandle(self._raise_event)
-            except Exception:
-                pass
-            self._raise_event = None
+        if sys.platform == "win32":
+            for attr in ("_raise_event", "_toggle_event"):
+                h = getattr(self, attr, None)
+                if h:
+                    try:
+                        ctypes.windll.kernel32.CloseHandle(h)
+                    except Exception:
+                        pass
+                    setattr(self, attr, None)
         self.root.destroy()
 
 
@@ -4696,17 +4735,23 @@ def _acquire_single_instance():
     handle = k32.CreateMutexW(None, False, "AntigravityStudyTrackerMutex")
     err = ctypes.get_last_error()
     if err == 183 or existing_hwnd:  # ERROR_ALREADY_EXISTS or pre-patch window already open
-        evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerRaiseEvent")
-        if evt:
-            k32.SetEvent(evt)
-            k32.CloseHandle(evt)
-        try:
-            hwnd = existing_hwnd or u32.FindWindowW(None, "Study Tracker")
-            if hwnd:
-                u32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                u32.SetForegroundWindow(hwnd)
-        except Exception:
-            pass
+        if "--autostart" in sys.argv:
+            t_evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerToggleEvent")
+            if t_evt:
+                k32.SetEvent(t_evt)
+                k32.CloseHandle(t_evt)
+        else:
+            evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerRaiseEvent")
+            if evt:
+                k32.SetEvent(evt)
+                k32.CloseHandle(evt)
+            try:
+                hwnd = existing_hwnd or u32.FindWindowW(None, "Study Tracker")
+                if hwnd:
+                    u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    u32.SetForegroundWindow(hwnd)
+            except Exception:
+                pass
         if handle:
             k32.CloseHandle(ctypes.c_void_p(handle))
         return None
@@ -4719,6 +4764,10 @@ if __name__ == "__main__":
         try:
             root = tk.Tk()
             app = StudyTrackerApp(root)
+            if "--minimized" in sys.argv:
+                root.iconify()
+            if "--autostart" in sys.argv and not app.is_running:
+                app.toggle_stopwatch()
             root.mainloop()
         finally:
             if sys.platform == "win32" and isinstance(mutex, int) and mutex:

@@ -13,3 +13,8 @@ calendar_token.json
 calendar_token.json.tmp
 google_credentials.json
 client_secret_*.json
+study_data.json.status
+study_data.json.status.tmp
+widget_config.json
+widget_config.json.tmp
+widget_config.json.broken-*.bak
