@@ -815,7 +815,6 @@ class CalendarWidgetApp:
                     win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
             elif mode == "desktop":
                 fg = win32gui.GetForegroundWindow()
-                fg_cls = win32gui.GetClassName(fg) if fg else ""
                 is_own = bool(fg and (fg == self._hwnd or win32gui.GetWindow(fg, win32con.GW_OWNER) == self._hwnd))
                 if modal_hwnds:
                     # 설정/일정 모달이 열려 있을 때는 모달이 항상 캘린더 위에 오도록 배치
@@ -824,9 +823,6 @@ class CalendarWidgetApp:
                     win32gui.SetWindowPos(self._hwnd, modal_hwnds[-1], 0, 0, 0, 0, flags)
                 elif time.time() < self._startup_grace_until or is_own:
                     # 실행 직후 5초간 & 위젯 조작 중에는 탐색기 위에도 확실히 보이도록 최상위 유지
-                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
-                elif fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView"):
-                    # 바탕화면 포커스 상태에서는 Wallpaper Engine 위에서 숨지 않도록 최상위 유지
                     win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                 else:
                     lowest = self._find_lowest_normal_window()
