@@ -347,9 +347,9 @@ def minutes_at_rank(rank: int, n_pop: int, s_eff: float) -> int:
 EXACT_RANK_CUTOFF = 100  # 서버 100위 이내부터는 정확한 등수로 표기
 
 
-def format_server_rank(rank: int, n_pop: int) -> str:
-    if rank <= EXACT_RANK_CUTOFF:
-        return f"{rank}위"
+def format_server_rank(rank: int, n_pop: int, rp: int = None) -> str:
+    if rank <= EXACT_RANK_CUTOFF or (rp is not None and rp >= 3000):
+        return f"{rank:,}위"
     p = rank / n_pop * 100.0
     if p < 10:
         return f"상위 {max(0.1, p):.1f}%"
@@ -2942,7 +2942,7 @@ class StudyTrackerApp:
                 self.trigger_celebration(f"RANK UP: {new_rank['full_name']}")
             elif actual_diff > 0 and new_srv_rank < old_srv_rank:
                 overtaken_name = self._get_slot_name(new_srv_rank)
-                rank_disp = format_server_rank(new_srv_rank, n_pop)
+                rank_disp = format_server_rank(new_srv_rank, n_pop, new_mins)
                 self.trigger_celebration(f"OVERTAKE: {overtaken_name} 추월! ({rank_disp})")
 
         self.refresh_timer_and_character_labels()
@@ -3183,7 +3183,7 @@ class StudyTrackerApp:
         self.refresh_motivation_ui(streak)
         rk, cur_min_in_step, req_min_in_step, total_mins = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         my_srv_rank, n_pop, _ = self.get_my_server_rank(total_mins)
-        rank_badge = format_server_rank(my_srv_rank, n_pop)
+        rank_badge = format_server_rank(my_srv_rank, n_pop, total_mins)
 
         self.header_stats_lbl.configure(
             text=f"연속 {streak}일  |  시즌 {format_hms(season_sec)}  |  서버 {rank_badge}  |  총 누적 {format_hms(total_sec)}"
@@ -3213,7 +3213,7 @@ class StudyTrackerApp:
         )
         self.char_rank_badge_lbl.configure(
             text=f"서버 {rank_badge}",
-            fg=rk["accent_color"] if my_srv_rank <= EXACT_RANK_CUTOFF else TEXT_SUB,
+            fg=rk["accent_color"] if (my_srv_rank <= EXACT_RANK_CUTOFF or total_mins >= 3000) else TEXT_SUB,
         )
 
         self.exp_bar_canvas.update_idletasks()
@@ -3361,7 +3361,7 @@ class StudyTrackerApp:
         n_pop, s_eff = self._server_params()
         my_mins = self.get_season_minutes()
         my_rk, _, _, _ = get_rank_info(my_mins, self.anim_tick, server_rank=my_srv_rank)
-        rank_badge = format_server_rank(my_srv_rank, n_pop)
+        rank_badge = format_server_rank(my_srv_rank, n_pop, my_mins)
         day_num, week_num, _ = self.get_season_day_info()
 
         # 보기 모드 버튼 하이라이트 갱신 (내 점수 근처 vs Legendary TOP 100)
@@ -3611,9 +3611,9 @@ class StudyTrackerApp:
         card.pack(fill="x", pady=self.S(3))
 
         # 1) 좌측 순위 표기 (pack_propagate(False)를 쓰지 않아 창 크기/DPI와 무관하게 절대 잘리지 않음)
-        if self.lb_filter_mode == "all" or pos <= EXACT_RANK_CUTOFF:
-            pos_txt = f"{pos}등"
-            sub_pos_txt = f"상위 {max(0.01, pos / n_pop * 100):.2f}%"
+        if self.lb_filter_mode == "all" or pos <= EXACT_RANK_CUTOFF or r_mins >= 3000:
+            pos_txt = f"{pos:,}등"
+            sub_pos_txt = "내 위치" if is_me else f"상위 {max(0.01, pos / n_pop * 100):.2f}%"
         else:
             pos_txt = format_server_rank(pos, n_pop)
             my_srv_rank, _, _ = self.get_my_server_rank(my_mins)
@@ -3632,7 +3632,7 @@ class StudyTrackerApp:
             pos_box,
             text=pos_txt,
             font=("맑은 고딕", 10, "bold") if "상위" in pos_txt else ("맑은 고딕", 11, "bold"),
-            width=7,
+            width=8,
             bg=card_bg,
             fg=pos_fg,
             anchor="w",
@@ -4268,9 +4268,10 @@ class StudyTrackerApp:
         # CODM 랭크 휘장 본체 그리기
         self._draw_codm_rank_emblem(c, cx, cy_b, rk, sc)
 
-        # 휘장 아래 서버 등수 (200위 이내는 #등수, 그 밖은 상위 %)
+        # 휘장 아래 서버 등수 (200위 이내 또는 Master(3000+ RP)부터는 #등수, 그 밖은 상위 %)
         srv_rank, n_pop_now, _ = self.get_my_server_rank()
-        rank_txt = f"#{srv_rank}" if srv_rank <= 200 else format_server_rank(srv_rank, n_pop_now).replace("상위 ", "")
+        my_mins_now = self.get_season_minutes()
+        rank_txt = f"#{srv_rank:,}" if (srv_rank <= 200 or my_mins_now >= 3000) else format_server_rank(srv_rank, n_pop_now).replace("상위 ", "")
         t_id = c.create_text(cx, cy_b + 64 * sc, text=rank_txt, fill=rk["accent_color"], font=("맑은 고딕", 11, "bold"))
         x0, y0, x1, y1 = c.bbox(t_id)
         plate = c.create_rectangle(x0 - 10 * sc, y0 - 1 * sc, x1 + 10 * sc, y1 + 1 * sc,

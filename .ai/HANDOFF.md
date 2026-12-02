@@ -28,3 +28,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Removed `fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView")` topmost promotion in `_apply_pin_mode()` (`calendar/calendar_widget.py`) so clicking the secondary monitor's desktop no longer raises the calendar widget above open windows on the primary monitor; `Win+D` still keeps it visible via `lowest == 0`. Archived 10 older entries to `.ai/archive/HANDOFF-2026-11.md`.
 - Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`, `.ai/archive/HANDOFF-2026-11.md`
 - Not verified / next: Multi-monitor live click behavior should be checked by user after relaunching the widget.
+
+## 2026-12-03 05:56 - Antigravity
+- Done: Updated `format_server_rank`, header/profile rank badges, leaderboard rows, and emblem rank plate in `study_tracker.py` so Master+ (`>= 3,000 RP`) displays exact server rank (`N위` / `N등` / `#N`) instead of percentage.
+- Files: `study_tracker.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified `py_compile`, `format_server_rank()` assertions, and headless UI refresh; live GUI screenshot not checked.
