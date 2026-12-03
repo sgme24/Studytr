@@ -69,6 +69,11 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Files: `study_widget/study_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified with `test_study_widget.py`; user needs to restart the desktop study widget.
 
+## 2026-12-03 21:50 - Antigravity
+- Done: Excluded sibling widgets (`Desktop Calendar`, `Study Status Widget`) in `_find_lowest_normal_window()` of both `study_widget/study_widget.py` and `calendar/calendar_widget.py` to stop 600ms Z-order ping-pong border flicker, and cached `root.configure(bg=...)` in `study_widget.py`.
+- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Run `unittest discover -s tests`; user needs to restart both widgets to apply.
+
 ## 2026-12-03 06:15 - Antigravity
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`

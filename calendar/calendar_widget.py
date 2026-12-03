@@ -772,6 +772,8 @@ class CalendarWidgetApp:
             cls = win32gui.GetClassName(hwnd)
             if cls in ignored_cls:
                 return
+            if win32gui.GetWindowText(hwnd) in ("Desktop Calendar", "Study Status Widget"):
+                return
             ex = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
             if ex & (win32con.WS_EX_TOPMOST | win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_NOACTIVATE):
                 return

@@ -344,6 +344,8 @@ class StudyWidgetApp:
                 return
             if win32gui.GetClassName(hwnd) in ignored_cls:
                 return
+            if win32gui.GetWindowText(hwnd) in ("Desktop Calendar", "Study Status Widget"):
+                return
             ex = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
             if ex & (win32con.WS_EX_TOPMOST | win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_NOACTIVATE):
                 return
@@ -668,7 +670,10 @@ class StudyWidgetApp:
         acc = rk["accent_color"]
         running = snap["is_running"]
 
-        self.root.configure(bg=st._mix(BORDER_COL, acc, 0.35 if running else 0.15))
+        border_col = st._mix(BORDER_COL, acc, 0.35 if running else 0.15)
+        if getattr(self, "_last_border_col", None) != border_col:
+            self._last_border_col = border_col
+            self.root.configure(bg=border_col)
         self._draw_emblem_panel(rk, snap["rank_label"])
 
         self.tier_lbl.config(text=rk["full_name"], fg=acc)
