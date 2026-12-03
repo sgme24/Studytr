@@ -687,7 +687,6 @@ class StudyWidgetApp:
             fg=GREEN_RUN if running else TEXT_MAIN,
         )
 
-        goal_pct = min(999, int((snap["today_sec"] / 60.0) / snap["goal_mins"] * 100))
         if time.time() < self._hint_until and self._hint_text:
             self.sub_lbl.config(text=self._hint_text, fg="#F59E0B")
         elif snap["battle"]:
@@ -699,10 +698,8 @@ class StudyWidgetApp:
                 sign = "+" if gap >= 0 else "-"
                 self.sub_lbl.config(text=f"⚔ {b.get('rival', '상대')} {sign}{st.format_mins_hm(abs(gap))}",
                                     fg=GREEN_RUN if gap >= 0 else "#F87171")
-        elif running:
-            self.sub_lbl.config(text=f"● 목표 {goal_pct}%", fg=GREEN_RUN)
         else:
-            self.sub_lbl.config(text=f"목표 {goal_pct}%", fg=TEXT_SUB)
+            self.sub_lbl.config(text="", fg=TEXT_SUB)
 
         if running:
             self.toggle_btn.config(
