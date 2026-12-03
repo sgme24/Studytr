@@ -2130,22 +2130,6 @@ class StudyTrackerApp:
         )
         reset_btn.pack(side="right")
 
-        edit_my_name_btn = tk.Button(
-            profile_row,
-            text="이름 변경",
-            font=("맑은 고딕", 8),
-            bg=BG_BTN,
-            fg=TEXT_SUB,
-            activebackground=BG_BTN_HOVER,
-            activeforeground=TEXT_MAIN,
-            relief="flat",
-            padx=self.S(7),
-            pady=self.S(2),
-            cursor="hand2",
-            command=lambda: self.open_rename_dialog(is_me=True),
-        )
-        edit_my_name_btn.pack(side="right", padx=(0, self.S(4)))
-
         tier_guide_btn = tk.Button(
             profile_row,
             text="티어표",
@@ -3175,7 +3159,7 @@ class StudyTrackerApp:
             title_rk = f"{rk['full_name']} ({cur_lp} LP)"
 
         self.char_name_lbl.configure(
-            text=f"Season {cur_season} · {title_rk}",
+            text=f"S{cur_season} · {title_rk}",
             fg=rk["accent_color"],
         )
         self.char_rank_badge_lbl.configure(
@@ -3188,16 +3172,16 @@ class StudyTrackerApp:
         bh = max(self.S(22), self.exp_bar_canvas.winfo_height())
         self.exp_bar_canvas.delete("all")
         rp_b = self.get_rp_bonus()
-        rp_b_str = f" · 정산{rp_b:+d}" if rp_b != 0 else ""
+        rp_b_str = f" ({rp_b:+d})" if rp_b != 0 else ""
         if rk["tier_name"] == "Legendary":
             next_star = rk.get("leg_lv", 0) + 1
-            bar_txt = f"★{next_star}: {cur_min_in_step:,}/{req_min_in_step:,} RP (총 {total_mins:,} RP{rp_b_str})"
+            bar_txt = f"★{next_star} {cur_min_in_step:,}/{req_min_in_step:,} · 총 {total_mins:,} RP{rp_b_str}"
             fill_w = int((cur_min_in_step / max(1, req_min_in_step)) * bw)
         elif rk["tier_idx"] >= 4:
-            bar_txt = f"{rk['full_name']} · {cur_lp:,} LP (총 {total_mins:,} RP{rp_b_str})"
+            bar_txt = f"{cur_lp:,} LP · 총 {total_mins:,} RP{rp_b_str}"
             fill_w = int((cur_min_in_step / max(1, req_min_in_step)) * bw)
         else:
-            bar_txt = f"{cur_lp} / 100 LP (총 {total_mins:,} RP{rp_b_str})"
+            bar_txt = f"{cur_lp}/100 LP · 총 {total_mins:,} RP{rp_b_str}"
             fill_w = int((cur_lp / 100.0) * bw)
 
         self.exp_bar_canvas.create_rectangle(0, 0, fill_w, bh, fill=rk["base_color"], width=0, tags="bar_fill")
@@ -3346,7 +3330,7 @@ class StudyTrackerApp:
         active_cnt = sum(1 for e in visible_entries if e["studying"])
         raw_s_mins = self.get_raw_study_minutes()
         self.lb_my_rank_lbl.configure(
-            text=f"시즌 {day_num}일차({week_num}주차/8주) · 순위 {rank_badge}/{n_pop:,}명 · {my_rk['full_name']} ({my_mins:,} RP · 순공 {raw_s_mins // 60}h {raw_s_mins % 60:02d}m)",
+            text=f"{day_num}일차({week_num}/8주) · {rank_badge} · {my_rk['full_name']} ({my_mins:,} RP · {raw_s_mins // 60}h {raw_s_mins % 60:02d}m)",
             fg=my_rk["accent_color"],
         )
         self.lb_active_count_lbl.configure(
@@ -3364,10 +3348,10 @@ class StudyTrackerApp:
             eff_target_m = snap["target_min"]
             win_rp = snap["win_rp"]
             if snap["can_win"]:
-                b_txt = f"🏆 vs {rv_name} 목표({eff_target_m}m) 돌파! [+{win_rp} RP 수령]"
+                b_txt = f"🏆 {rv_name} 돌파! [+{win_rp} RP]"
                 b_fg = "#10B981"
             else:
-                b_txt = f"🔥 배틀: 나({today_m}m) vs {rv_name}({rv_today_m}m/목표{eff_target_m}m) [현황]"
+                b_txt = f"🔥 {rv_name} {rv_today_m}/{eff_target_m}m (나 {today_m}m)"
                 b_fg = "#FDE047" if today_m >= rv_today_m else "#F87171"
             self.lb_battle_status_btn.configure(text=b_txt, fg=b_fg, bg="#271A1C")
         else:
@@ -3403,14 +3387,14 @@ class StudyTrackerApp:
             if my_idx > 0:
                 upper = nearby_entries[my_idx - 1]
                 diff_up = max(1, upper["minutes"] - my_mins + 1)
-                gap_parts.append(f"▲ 앞({upper['name']}) +{diff_up:,} RP")
+                gap_parts.append(f"▲ {upper['name']} +{diff_up:,}")
             else:
-                gap_parts.append("★ 서버 전체 1위 유지 중!")
+                gap_parts.append("★ 서버 1위!")
 
             if my_idx + 1 < len(nearby_entries):
                 lower = nearby_entries[my_idx + 1]
                 diff_dn = max(0, my_mins - lower["minutes"])
-                gap_parts.append(f"▼ 뒤({lower['name']}) -{diff_dn:,} RP")
+                gap_parts.append(f"▼ {lower['name']} -{diff_dn:,}")
 
             for cut, label in ((GM_RANK_CUT, "GM컷"), (LEGEND_RANK_CUT, "Legendary컷")):
                 if my_srv_rank > cut:
@@ -3463,9 +3447,9 @@ class StudyTrackerApp:
 
         title_col = "#10B981" if can_win else "#FDE047"
         title_txt = (
-            f"🏆 1:1 라이벌 배틀 목표 돌파! : 나 vs {rv_name}"
+            f"🏆 1:1 목표 돌파! 나 vs {rv_name}"
             if can_win
-            else f"🔥 실시간 1:1 라이벌 데스매치 중계 : 나 vs {rv_name} (🔥 각성 추격중)"
+            else f"🔥 1:1 배틀 : 나 vs {rv_name}"
         )
         tk.Label(
             top_r,
@@ -3513,7 +3497,7 @@ class StudyTrackerApp:
         lead_badge = f"내가 +{lead_diff}m 리드" if lead_diff >= 0 else f"상대가 +{abs(lead_diff)}m 리드"
         tk.Label(
             mid_r,
-            text=f"나: 오늘 {my_today_m}m (배틀후 +{my_added_m}m)  vs  {rv_name}: 오늘 {rv_today_m}m ({rv_live_rp:,} RP · ● 열공중)  |  승리목표 {target_m}m ({lead_badge})",
+            text=f"나 {my_today_m}m vs {rv_name} {rv_today_m}m ({rv_live_rp:,} RP) · 목표 {target_m}m ({lead_badge})",
             font=("Consolas", 9, "bold"),
             bg="#1F1518",
             fg=TEXT_MAIN,
@@ -3706,22 +3690,6 @@ class StudyTrackerApp:
             lambda e, me=is_me, sr=s_rank: self.open_rename_dialog(is_me=me, slot_rank=sr),
         )
 
-        rename_btn = tk.Button(
-            name_row,
-            text="이름변경",
-            font=("맑은 고딕", 7),
-            bg=BG_BTN,
-            fg=TEXT_SUB,
-            activebackground=BG_BTN_HOVER,
-            activeforeground="#FFFFFF",
-            relief="flat",
-            padx=self.S(4),
-            pady=0,
-            cursor="hand2",
-            command=lambda me=is_me, sr=s_rank: self.open_rename_dialog(is_me=me, slot_rank=sr),
-        )
-        rename_btn.pack(side="left", padx=(self.S(5), 0))
-
         if not is_me and s_rank is not None:
             battle_btn = tk.Button(
                 name_row,
@@ -3737,12 +3705,12 @@ class StudyTrackerApp:
                 cursor="hand2",
                 command=lambda sr=s_rank: self.open_rival_battle_dialog(slot_rank=sr),
             )
-            battle_btn.pack(side="left", padx=(self.S(4), 0))
+            battle_btn.pack(side="left", padx=(self.S(5), 0))
 
         if item["studying"]:
             tk.Label(
                 name_row,
-                text=" 🔥 각성 열공중" if is_battle_target else " ● 공부중",
+                text=" 🔥 각성중" if is_battle_target else " ● 공부중",
                 font=("맑은 고딕", 8, "bold"),
                 bg=card_bg,
                 fg="#FDE047" if is_battle_target else "#10B981",
