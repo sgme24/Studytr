@@ -6,9 +6,12 @@ import os
 import random
 import shutil
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox
+
+import cloud_sync
 
 # Windows 작업표시줄 고유 앱 ID 설정
 try:
@@ -27,6 +30,7 @@ except Exception:
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "study_data.json")
+SYNC_CONFIG_FILE = os.path.join(BASE_DIR, "cloud_sync_config.json")
 ICON_FILE = os.path.join(BASE_DIR, "study_tracker.ico")
 
 # ==============================================================================
@@ -495,6 +499,7 @@ class StudyTrackerApp:
 
         self.update_timer_loop()
         self.update_animation_loop()
+        self.root.after(400, lambda: self.sync_cloud_async(pull=True))
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -933,6 +938,7 @@ class StudyTrackerApp:
 
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
             win.destroy()
 
         ent.bind("<Return>", apply_name)
@@ -1688,6 +1694,7 @@ class StudyTrackerApp:
             }
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
             self.trigger_celebration(f"⚔ VS {rv_name} 배틀 시작! (목표 {eff_target}m)")
             win.destroy()
 
@@ -1850,6 +1857,7 @@ class StudyTrackerApp:
             )
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
             self.spawn_floating_text(f"배틀 항복: -{pen} RP", "#F87171")
             win.destroy()
 
@@ -1957,6 +1965,8 @@ class StudyTrackerApp:
         )
         self.mini_btn.pack(side="right", padx=self.S(14), pady=self.S(6))
         self._small_btn(self.header_frame, "📊 통계", self.open_stats_dialog, fg=TEXT_MAIN, padx=12).pack(side="right", pady=self.S(6))
+        self.sync_btn = self._small_btn(self.header_frame, "☁ 동기화", self.open_cloud_sync_dialog, fg=TEXT_SUB, padx=10)
+        self.sync_btn.pack(side="right", padx=(0, self.S(6)), pady=self.S(6))
 
         self.header_stats_lbl = tk.Label(
             self.header_frame,
@@ -2819,6 +2829,7 @@ class StudyTrackerApp:
             self.mini_start_btn.configure(text="▶ 시작", bg=ACCENT_WHITE, fg="#0A0A0A", activebackground="#CCCCCC")
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
 
     def update_timer_loop(self):
         if sys.platform == "win32":
@@ -2958,6 +2969,7 @@ class StudyTrackerApp:
             self.data["total_exp"] = self.get_season_minutes()
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
             win.destroy()
 
         btn_f = tk.Frame(win, bg=BG_PANEL)
@@ -3085,6 +3097,7 @@ class StudyTrackerApp:
             self.ensure_rivals_initialized(force_reset=True)
             self.save_data()
             self.refresh_all_ui()
+            self.sync_cloud_async(pull=False)
             self.trigger_celebration(f"SEASON {new_season_num} START")
             win.destroy()
 
@@ -4628,9 +4641,136 @@ class StudyTrackerApp:
             start_x = cx - ((sub_idx - 1) * gap) / 2.0
             for s_i in range(sub_idx):
                 gem(start_x + s_i * gap, cy - 27 * sc, 3.4 * sc, _mix(acc, "#FFFFFF", 0.55), acc)
+    def _build_cloud_summary(self) -> dict:
+        rk, _, _, total_mins = self.get_my_rank_info()
+        srv_rank, n_pop, _ = self.get_my_server_rank(total_mins)
+        ab_snap = self._get_active_battle_snapshot()
+        ab_out = None
+        if ab_snap:
+            ab_out = {
+                "date": self.current_date_str,
+                "rival_name": ab_snap["rv_name"],
+                "target_min": ab_snap["target_min"],
+                "win_rp": ab_snap["win_rp"],
+                "wager_rp": ab_snap["wager"],
+            }
+        return {
+            "name": (self.data.get("character_name") or "나").strip() or "나",
+            "total_rp": total_mins,
+            "tier": rk["full_name"],
+            "accent_color": rk["accent_color"],
+            "rank_str": format_server_rank(srv_rank, n_pop, total_mins),
+            "daily_goal_mins": self.get_daily_goal_mins(),
+            "streak": self.calculate_streak(),
+            "active_battle": ab_out,
+        }
+
+    def sync_cloud_async(self, pull: bool = True, on_done=None):
+        cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
+        token, gist_id = cfg["github_token"], cfg["gist_id"]
+        if not token or not gist_id:
+            if on_done:
+                on_done(False, "토큰/Gist ID 미설정")
+            return
+        payload_snap = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
+
+        def _worker():
+            try:
+                if pull:
+                    remote = cloud_sync.fetch_gist(token, gist_id)
+                    diffs = cloud_sync.compute_record_diffs(self.data["records"], remote)
+                    if diffs:
+                        def _apply():
+                            for ds, diff in diffs:
+                                self.add_study_seconds(ds, diff, is_live=False)
+                                self._resync_settled_date(ds)
+                            self.save_data()
+                            self.refresh_all_ui()
+                            merged = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
+                            threading.Thread(target=lambda: cloud_sync.push_gist(token, gist_id, merged), daemon=True).start()
+                            if on_done:
+                                on_done(True, f"동기화 완료 (+{len(diffs)}일 반영)")
+                        self.root.after(0, _apply)
+                        return
+                cloud_sync.push_gist(token, gist_id, payload_snap)
+                if on_done:
+                    self.root.after(0, lambda: on_done(True, "동기화 완료"))
+            except Exception as e:
+                if on_done:
+                    msg = str(e)
+                    self.root.after(0, lambda: on_done(False, msg))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def open_cloud_sync_dialog(self):
+        cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
+        win = tk.Toplevel(self.root)
+        win.title("☁ 모바일 · 클라우드 동기화 (GitHub Gist)")
+        win.configure(bg=BG_PANEL, padx=self.S(22), pady=self.S(16))
+        win.resizable(True, True)
+        win.minsize(self.S(460), self.S(340))
+        win.transient(self.root)
+        win.grab_set()
+
+        tk.Label(win, text="☁ 폰 웹 타이머(PWA) 연동 설정", font=("맑은 고딕", 11, "bold"), bg=BG_PANEL, fg=TEXT_MAIN).pack(anchor="w")
+        tk.Label(
+            win,
+            text="GitHub Token(gist 권한)을 입력하고 [저장 및 지금 동기화]를 누르면 PC와 폰이 자동 동기화됩니다.",
+            font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, justify="left",
+        ).pack(anchor="w", pady=(self.S(4), self.S(10)))
+
+        tok_var = tk.StringVar(value=cfg["github_token"])
+        gid_var = tk.StringVar(value=cfg["gist_id"])
+        status_var = tk.StringVar(value="연결됨" if (cfg["github_token"] and cfg["gist_id"]) else "설정 필요")
+
+        for lbl, var, show in (("GitHub Token (gist 권한):", tok_var, "*"), ("Gist ID (비워두면 새로 생성):", gid_var, "")):
+            tk.Label(win, text=lbl, font=("맑은 고딕", 9, "bold"), bg=BG_PANEL, fg=TEXT_MAIN).pack(anchor="w")
+            tk.Entry(win, textvariable=var, show=show, font=("Consolas", 10), bg=BG_MAIN, fg=TEXT_MAIN, insertbackground=TEXT_MAIN).pack(fill="x", pady=(self.S(2), self.S(8)))
+
+        tk.Label(win, textvariable=status_var, font=("맑은 고딕", 9), bg=BG_PANEL, fg="#38BDF8").pack(anchor="w", pady=(0, self.S(8)))
+
+        def save_and_sync():
+            t, g = tok_var.get().strip(), gid_var.get().strip()
+            if not t:
+                messagebox.showerror("입력 오류", "GitHub Token을 입력해주세요.", parent=win)
+                return
+            try:
+                if not g:
+                    status_var.set("새 Private Gist 생성 중...")
+                    win.update_idletasks()
+                    g = cloud_sync.create_gist(t, cloud_sync.build_sync_payload(self.data, self._build_cloud_summary()))
+                    gid_var.set(g)
+                cloud_sync.save_sync_config(SYNC_CONFIG_FILE, t, g)
+                status_var.set("동기화 중...")
+                self.sync_cloud_async(pull=True, on_done=lambda ok, m: status_var.set(("✔ " if ok else "✖ ") + m))
+            except Exception as e:
+                status_var.set(f"✖ 오류: {e}")
+
+        def copy_mobile_hash():
+            t, g = tok_var.get().strip(), gid_var.get().strip()
+            if not t or not g:
+                messagebox.showinfo("안내", "먼저 토큰과 Gist ID를 저장해주세요.", parent=win)
+                return
+            self.root.clipboard_clear()
+            self.root.clipboard_append(f"#gist={g}&token={t}")
+            status_var.set("✔ 모바일 연결 해시(#gist=...&token=...) 복사 완료! GitHub Pages 주소 뒤에 붙여넣어 여세요.")
+
+        btn_f = tk.Frame(win, bg=BG_PANEL)
+        btn_f.pack(fill="x", pady=(self.S(6), 0))
+        self._small_btn(btn_f, "저장 및 지금 동기화", save_and_sync, bg=ACCENT_WHITE, fg="#0A0A0A", padx=12).pack(side="left", padx=(0, self.S(6)))
+        self._small_btn(btn_f, "모바일 연결 해시 복사", copy_mobile_hash, fg=TEXT_MAIN, padx=10).pack(side="left")
+        self._small_btn(btn_f, "닫기", win.destroy, padx=12).pack(side="right")
+        self._center_window(win, 460, 340)
+
     def on_close(self):
         self.is_running = False
         self.save_data()
+        cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
+        if cfg["github_token"] and cfg["gist_id"]:
+            try:
+                cloud_sync.push_gist(cfg["github_token"], cfg["gist_id"], cloud_sync.build_sync_payload(self.data, self._build_cloud_summary()), timeout=2.0)
+            except Exception:
+                pass
         if sys.platform == "win32":
             for attr in ("_raise_event", "_toggle_event"):
                 h = getattr(self, attr, None)

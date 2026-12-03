@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Study Tracker Mobile</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0A0A0A; --panel: #141414; --btn: #262626; --border: #282828;
+      --text: #F5F5F5; --sub: #A3A3A3; --muted: #6E6E6E; --accent: #E5E5E5;
+      --tier: #A855F7; --green: #10B981; --yellow: #FDE047; --red: #F87171;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+      display: flex; justify-content: center; min-height: 100dvh; padding: 16px;
+    }
+    .app { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title { font-weight: 700; font-size: 16px; }
+    .sub { color: var(--sub); font-size: 13px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; background: #1E1B4B; color: #C4B5FD;
+    }
+    .timer {
+      font-family: ui-monospace, "Consolas", monospace;
+      font-size: 52px; font-weight: 800; text-align: center;
+      letter-spacing: 2px; margin: 14px 0 18px;
+    }
+    .btn {
+      border: none; border-radius: 10px; font-weight: 700; font-size: 15px;
+      padding: 14px 16px; cursor: pointer; background: var(--btn); color: var(--text);
+    }
+    .btn:active { opacity: 0.8; }
+    .btn-primary { background: var(--accent); color: #0A0A0A; width: 100%; font-size: 17px; }
+    .btn-running { background: #3F3F46; color: #FFFFFF; width: 100%; font-size: 17px; }
+    .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 8px; }
+    .bar-bg {
+      height: 10px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; overflow: hidden; margin-top: 8px;
+    }
+    .bar-fill { height: 100%; width: 0%; background: var(--tier); transition: width 0.25s; }
+    .battle { border-color: #78350F; background: #1F1518; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    input {
+      width: 100%; padding: 10px 12px; margin: 6px 0 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
+    .status-dot.ok { background: var(--green); }
+    .status-dot.err { background: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="title" id="userName">Study Tracker</div>
+          <div class="sub" id="tierLine">동기화 설정 필요</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm" id="syncBtn">↻ 동기화</button>
+          <button class="btn btn-sm" id="cfgBtn">⚙</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <span class="badge" id="rankBadge">-</span>
+        <span class="muted"><span class="status-dot" id="syncDot"></span> <span id="syncMsg">대기 중</span></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="sub" id="todayDate">-</span>
+        <span class="sub" id="streakText">연속 0일</span>
+      </div>
+      <div class="timer" id="timerDisplay">00:00:00</div>
+      <button class="btn btn-primary" id="toggleBtn">▶ 시작</button>
+      <div style="margin-top:14px;">
+        <div class="row"><span class="muted">오늘 목표</span><span class="muted" id="goalText">0 / 150분</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="goalFill"></div></div>
+      </div>
+    </div>
+
+    <div class="card battle" id="battleCard" style="display:none;">
+      <div class="title" style="color:var(--yellow); font-size:14px;" id="battleTitle">🔥 1:1 배틀</div>
+      <div class="sub" style="margin-top:6px;" id="battleDesc">-</div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="cfgModal">
+    <div class="modal">
+      <div class="title" style="margin-bottom:8px;">☁ GitHub Gist 동기화 설정</div>
+      <div class="muted" style="margin-bottom:12px;">PC 타이머의 [☁ 동기화] 창에서 발급한 Gist ID와 토큰을 입력하면 폰과 자동 연동됩니다.</div>
+      <label class="sub">GitHub Token (gist 권한)</label>
+      <input type="password" id="inToken" placeholder="ghp_... 또는 github_pat_..." />
+      <label class="sub">Gist ID</label>
+      <input type="text" id="inGist" placeholder="예: a1b2c3d4e5f6..." />
+      <div class="row" style="margin-top:6px;">
+        <button class="btn btn-sm" id="closeCfgBtn" style="flex:1;">취소</button>
+        <button class="btn btn-sm" id="saveCfgBtn" style="flex:1; background:var(--accent); color:#0A0A0A;">저장 후 동기화</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GIST_FILE = "study_sync.json";
+    const LS_CFG = "st_sync_cfg_v1";
+    const LS_STATE = "st_local_state_v1";
+
+    const $ = (id) => document.getElementById(id);
+    const todayStr = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    };
+    const fmtHMS = (s) => {
+      s = Math.max(0, Math.floor(s));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+    };
+
+    let cfg = JSON.parse(localStorage.getItem(LS_CFG) || '{"token":"","gistId":""}');
+    let state = JSON.parse(localStorage.getItem(LS_STATE) || '{"records":{},"summary":{},"running":false,"startedAt":0,"runDate":""}');
+
+    // URL 해시(#gist=...&token=...) 자동 등록 후 주소창에서 즉시 제거
+    if (location.hash.length > 1) {
+      const p = new URLSearchParams(location.hash.slice(1));
+      if (p.get("token") && p.get("gist")) {
+        cfg = { token: p.get("token").trim(), gistId: p.get("gist").trim() };
+        localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    }
+
+    function saveState() { localStorage.setItem(LS_STATE, JSON.stringify(state)); }
+
+    function currentDaySeconds() {
+      const d = todayStr();
+      let sec = Number(state.records[d] || 0);
+      if (state.running && state.startedAt) {
+        if (state.runDate === d) {
+          sec += Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+        } else {
+          // 자정을 넘긴 경우: 새 날짜 기준으로 계속 측정
+          state.runDate = d;
+          state.startedAt = Date.now();
+          saveState();
+        }
+      }
+      return sec;
+    }
+
+    function render() {
+      const d = todayStr();
+      const sec = currentDaySeconds();
+      $("todayDate").textContent = d;
+      $("timerDisplay").textContent = fmtHMS(sec);
+      const btn = $("toggleBtn");
+      btn.textContent = state.running ? "⏸ 정지 & 저장" : "▶ 시작";
+      btn.className = "btn " + (state.running ? "btn-running" : "btn-primary");
+
+      const sum = state.summary || {};
+      $("userName").textContent = sum.name || "Study Tracker";
+      const goal = Number(sum.daily_goal_mins || 150);
+      const mins = Math.floor(sec / 60);
+      $("goalText").textContent = `${mins} / ${goal}분 (${Math.min(100, Math.floor(mins * 100 / Math.max(1, goal)))}%)`;
+      $("goalFill").style.width = `${Math.min(100, (mins / Math.max(1, goal)) * 100)}%`;
+      if (sum.tier) {
+        $("tierLine").textContent = `${sum.tier} · ${Number(sum.total_rp || 0).toLocaleString()} RP`;
+        $("rankBadge").textContent = `서버 ${sum.rank_str || "-"}`;
+        $("streakText").textContent = `연속 ${sum.streak || 0}일`;
+        if (sum.accent_color) $("goalFill").style.background = sum.accent_color;
+      }
+      if (sum.active_battle && sum.active_battle.date === d) {
+        const ab = sum.active_battle;
+        $("battleCard").style.display = "block";
+        $("battleTitle").textContent = `🔥 vs ${ab.rival_name} (목표 ${ab.target_min}분)`;
+        $("battleDesc").textContent = `나 ${mins}분 · 승 +${ab.win_rp} / 패 -${ab.wager_rp} RP`;
+      } else {
+        $("battleCard").style.display = "none";
+      }
+    }
+
+    function setSyncUI(ok, msg) {
+      $("syncDot").className = "status-dot " + (ok === true ? "ok" : ok === false ? "err" : "");
+      $("syncMsg").textContent = msg;
+    }
+
+    async function syncWithGist(pushOnly = false) {
+      if (!cfg.token || !cfg.gistId) { setSyncUI(null, "설정 필요 (⚙)"); return; }
+      setSyncUI(null, "동기화 중...");
+      try {
+        const headers = {
+          "Accept": "application/vnd.github+json",
+          "Authorization": `Bearer ${cfg.token}`,
+        };
+        if (!pushOnly) {
+          const r = await fetch(`https://api.github.com/gists/${cfg.gistId}?_=${Date.now()}`, { headers });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const g = await r.json();
+          const content = g.files?.[GIST_FILE]?.content;
+          if (content) {
+            const remote = JSON.parse(content);
+            if (remote.records) {
+              for (const [k, v] of Object.entries(remote.records)) {
+                const lv = Number(state.records[k] || 0);
+                if (Number(v) > lv) state.records[k] = Number(v);
+              }
+            }
+            if (remote.summary) state.summary = remote.summary;
+            saveState();
+            render();
+          }
+        }
+        // Push merged snapshot (include live running seconds on today's date)
+        const d = todayStr();
+        const mergedRecs = { ...state.records, [d]: currentDaySeconds() };
+        const payload = {
+          version: 1,
+          updated_at: new Date().toISOString(),
+          records: mergedRecs,
+          summary: state.summary || {},
+        };
+        const pr = await fetch(`https://api.github.com/gists/${cfg.gistId}`, {
+          method: "PATCH",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(payload, null, 2) } } }),
+        });
+        if (!pr.ok) throw new Error(`HTTP ${pr.status}`);
+        const now = new Date();
+        setSyncUI(true, `동기화 완료 (${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")})`);
+      } catch (e) {
+        setSyncUI(false, `오류: ${e.message}`);
+      }
+    }
+
+    $("toggleBtn").onclick = () => {
+      const d = todayStr();
+      if (!state.running) {
+        state.running = true;
+        state.startedAt = Date.now();
+        state.runDate = d;
+      } else {
+        state.records[d] = currentDaySeconds();
+        state.running = false;
+        state.startedAt = 0;
+        syncWithGist(true);
+      }
+      saveState();
+      render();
+    };
+
+    $("syncBtn").onclick = () => syncWithGist(false);
+    $("cfgBtn").onclick = () => {
+      $("inToken").value = cfg.token || "";
+      $("inGist").value = cfg.gistId || "";
+      $("cfgModal").classList.add("open");
+    };
+    $("closeCfgBtn").onclick = () => $("cfgModal").classList.remove("open");
+    $("saveCfgBtn").onclick = () => {
+      cfg = { token: $("inToken").value.trim(), gistId: $("inGist").value.trim() };
+      localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+      $("cfgModal").classList.remove("open");
+      syncWithGist(false);
+    };
+
+    setInterval(render, 500);
+    setInterval(() => { if (state.running) syncWithGist(true); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+
+    render();
+    syncWithGist(false);
+  </script>
+</body>
+</html>

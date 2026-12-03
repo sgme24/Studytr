@@ -3,6 +3,8 @@ __pycache__/
 .worktrees/
 study_data.json
 study_data.json.bak
+cloud_sync_config.json
+cloud_sync_config.json.tmp
 *.lnk
 study_data.json.tmp
 study_data.json.broken-*.bak
