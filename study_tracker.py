@@ -4643,12 +4643,14 @@ class StudyTrackerApp:
                 gem(start_x + s_i * gap, cy - 27 * sc, 3.4 * sc, _mix(acc, "#FFFFFF", 0.55), acc)
     def _build_cloud_summary(self) -> dict:
         rk, _, _, total_mins = self.get_my_rank_info()
-        srv_rank, n_pop, _ = self.get_my_server_rank(total_mins)
+        srv_rank, n_pop, s_eff = self._server_params_and_rank(total_mins)
+        synced_total_sec = sum(max(0, int((r or {}).get("seconds", 0))) for r in self.data.get("records", {}).values())
         ab_snap = self._get_active_battle_snapshot()
         ab_out = None
         if ab_snap:
             ab_out = {
                 "date": self.current_date_str,
+                "slot_rank": ab_snap["slot_rank"],
                 "rival_name": ab_snap["rv_name"],
                 "target_min": ab_snap["target_min"],
                 "win_rp": ab_snap["win_rp"],
@@ -4657,6 +4659,9 @@ class StudyTrackerApp:
         return {
             "name": (self.data.get("character_name") or "나").strip() or "나",
             "total_rp": total_mins,
+            "synced_total_sec": synced_total_sec,
+            "n_pop": n_pop,
+            "s_eff": round(float(s_eff), 4),
             "tier": rk["full_name"],
             "tier_idx": rk["tier_idx"],
             "leg_lv": rk.get("leg_lv", 0),
@@ -4668,6 +4673,43 @@ class StudyTrackerApp:
             "streak": self.calculate_streak(),
             "active_battle": ab_out,
         }
+
+    def _server_params_and_rank(self, total_mins: int):
+        n_pop, s_eff = self._server_params()
+        srv_rank, _, _ = self.get_my_server_rank(total_mins)
+        return srv_rank, n_pop, s_eff
+
+    def _apply_remote_sync(self, remote: dict) -> int:
+        """원격 Gist의 기록 증가분과 모바일 배틀 정산 내역을 로컬에 반영하고 반영 건수 반환."""
+        changed = 0
+        diffs = cloud_sync.compute_record_diffs(self.data["records"], remote)
+        for ds, diff in diffs:
+            self.add_study_seconds(ds, diff, is_live=False)
+            self._resync_settled_date(ds)
+            changed += 1
+
+        claimed = remote.get("claimed_battles") if isinstance(remote, dict) else None
+        if isinstance(claimed, list):
+            b_hist = self.data.get("battle_history", [])
+            ab = self.data.get("active_battle")
+            for cb in claimed:
+                if not isinstance(cb, dict):
+                    continue
+                c_date = str(cb.get("date", ""))
+                already_done = any(isinstance(b, dict) and b.get("date") == c_date for b in b_hist)
+                if not already_done and isinstance(ab, dict) and ab.get("date") == c_date:
+                    self._record_battle_result(
+                        c_date,
+                        int(ab.get("slot_rank", cb.get("slot_rank", 1))),
+                        str(ab.get("rival_name", cb.get("rival_name", ""))),
+                        int(cb.get("my_min", self.get_day_seconds(c_date) // 60)),
+                        int(cb.get("rival_min", ab.get("rival_target_min", 0))),
+                        int(ab.get("wager_rp", cb.get("wager_rp", 60))),
+                        int(ab.get("win_rp", cb.get("delta_rp", 60))),
+                        bool(cb.get("won", True)),
+                    )
+                    changed += 1
+        return changed
 
     def sync_cloud_async(self, pull: bool = True, on_done=None):
         cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
@@ -4682,18 +4724,16 @@ class StudyTrackerApp:
             try:
                 if pull:
                     remote = cloud_sync.fetch_gist(token, gist_id)
-                    diffs = cloud_sync.compute_record_diffs(self.data["records"], remote)
-                    if diffs:
+                    has_work = bool(cloud_sync.compute_record_diffs(self.data["records"], remote) or remote.get("claimed_battles"))
+                    if has_work:
                         def _apply():
-                            for ds, diff in diffs:
-                                self.add_study_seconds(ds, diff, is_live=False)
-                                self._resync_settled_date(ds)
+                            n = self._apply_remote_sync(remote)
                             self.save_data()
                             self.refresh_all_ui()
                             merged = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
                             threading.Thread(target=lambda: cloud_sync.push_gist(token, gist_id, merged), daemon=True).start()
                             if on_done:
-                                on_done(True, f"동기화 완료 (+{len(diffs)}일 반영)")
+                                on_done(True, f"동기화 완료 ({n}건 반영)" if n else "동기화 완료")
                         self.root.after(0, _apply)
                         return
                 cloud_sync.push_gist(token, gist_id, payload_snap)

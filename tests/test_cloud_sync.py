@@ -55,6 +55,33 @@ class TestCloudSync(unittest.TestCase):
             finally:
                 st.DATA_FILE, st.SYNC_CONFIG_FILE = orig_data, orig_cfg
 
+    def test_apply_remote_sync_claims_battle_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_data, orig_cfg = st.DATA_FILE, st.SYNC_CONFIG_FILE
+            st.DATA_FILE = os.path.join(tmp, "d.json")
+            st.SYNC_CONFIG_FILE = os.path.join(tmp, "c.json")
+            try:
+                root = tk.Tk()
+                root.withdraw()
+                app = st.StudyTrackerApp(root)
+                d = app.current_date_str
+                app.data["active_battle"] = {
+                    "date": d, "slot_rank": 1, "rival_name": "R",
+                    "start_my_min": 0, "rival_target_min": 100, "wager_rp": 150, "win_rp": 300,
+                }
+                remote = {
+                    "records": {d: 7200},
+                    "claimed_battles": [{"date": d, "slot_rank": 1, "rival_name": "R", "my_min": 120, "rival_min": 100, "wager_rp": 150, "delta_rp": 300, "won": True}],
+                }
+                n = app._apply_remote_sync(remote)
+                self.assertEqual(n, 2)
+                self.assertIsNone(app.data["active_battle"])
+                self.assertEqual(app.data["rp_bonus"], 300)
+                self.assertEqual(app._apply_remote_sync(remote), 0)
+                app.on_close()
+            finally:
+                st.DATA_FILE, st.SYNC_CONFIG_FILE = orig_data, orig_cfg
+
 
 if __name__ == "__main__":
     unittest.main()

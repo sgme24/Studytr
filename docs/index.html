@@ -128,8 +128,12 @@
     </div>
 
     <div class="card battle" id="battleCard" style="display:none;">
-      <div class="title" style="color:var(--yellow); font-size:14px;" id="battleTitle">🔥 1:1 배틀</div>
+      <div class="row">
+        <div class="title" style="color:var(--yellow); font-size:14px;" id="battleTitle">🔥 1:1 배틀</div>
+      </div>
       <div class="sub" style="margin-top:6px;" id="battleDesc">-</div>
+      <div class="bar-bg" style="height:7px; margin-top:8px;"><div class="bar-fill" id="battleFill" style="background:var(--yellow);"></div></div>
+      <button class="btn" id="claimBattleBtn" style="display:none; width:100%; margin-top:10px; background:var(--green); color:#0A0A0A; padding:11px; font-size:14px;">🏆 승리 확정</button>
     </div>
 
     <div class="card">
@@ -196,7 +200,9 @@
     };
 
     let cfg = JSON.parse(localStorage.getItem(LS_CFG) || '{"token":"","gistId":""}');
-    let state = JSON.parse(localStorage.getItem(LS_STATE) || '{"records":{},"summary":{},"running":false,"startedAt":0,"runDate":""}');
+    let state = JSON.parse(localStorage.getItem(LS_STATE) || '{"records":{},"summary":{},"running":false,"startedAt":0,"runDate":"","mobileBonusRp":0,"claimedBattles":[]}');
+    if (!Array.isArray(state.claimedBattles)) state.claimedBattles = [];
+    if (typeof state.mobileBonusRp !== "number") state.mobileBonusRp = 0;
 
     // URL 해시(#gist=...&token=...) 자동 등록 후 주소창에서 즉시 제거
     if (location.hash.length > 1) {
@@ -268,28 +274,63 @@
       $("userName").textContent = sum.name || "Study Tracker";
       const mins = Math.floor(sec / 60);
       if (sum.tier) {
+        let totalAllSec = 0;
+        for (const [k, v] of Object.entries(state.records || {})) {
+          totalAllSec += (k === d ? sec : Number(v || 0));
+        }
+        if (!(d in (state.records || {}))) totalAllSec += sec;
+        const deltaMins = sum.synced_total_sec != null ? Math.floor((totalAllSec - Number(sum.synced_total_sec)) / 60) : 0;
+        const rp = Math.max(0, Number(sum.total_rp || 0) + deltaMins + Number(state.mobileBonusRp || 0));
+
+        let liveRankStr = sum.rank_str || "-";
+        let liveRank = 99999;
+        if (sum.n_pop && sum.s_eff) {
+          const nPop = Number(sum.n_pop), sEff = Number(sum.s_eff);
+          const frac = Math.exp(-Math.pow(rp / sEff, 1.15));
+          liveRank = Math.max(1, Math.min(nPop, Math.round(nPop * frac) + 1));
+          if (liveRank <= 100 || rp >= 3000) {
+            liveRankStr = `${liveRank.toLocaleString()}위`;
+          } else {
+            const p = (liveRank / nPop) * 100;
+            liveRankStr = p < 10 ? `상위 ${Math.max(0.1, p).toFixed(1)}%` : `상위 ${Math.round(p)}%`;
+          }
+        }
+
+        let liveTier = sum.tier;
+        if (rp >= 3000) {
+          if (rp >= 5400 && liveRank <= 100) liveTier = sum.tier.includes("Legendary") ? sum.tier : "Legendary";
+          else if (rp >= 4200 && liveRank <= 500) liveTier = "Grandmaster";
+          else liveTier = "Master";
+        }
+
         const acc = sum.accent_color || "#C084FC";
         const base = sum.base_color || acc;
-        const rp = Number(sum.total_rp || 0);
-        const lp = sum.cur_lp != null ? Number(sum.cur_lp) : Math.max(0, rp - 3000);
-        $("tierName").textContent = sum.tier;
+        const lp = rp >= 3000 ? rp - 3000 : (sum.cur_lp != null ? Number(sum.cur_lp) : rp);
+        $("tierName").textContent = liveTier;
         $("tierName").style.color = acc;
         $("tierCard").style.borderColor = base;
         $("tierLine").textContent = rp >= 3000 ? `${lp.toLocaleString()} LP · 총 ${rp.toLocaleString()} RP` : `${rp.toLocaleString()} RP`;
-        $("rankBadge").textContent = `서버 ${sum.rank_str || "-"}`;
+        $("rankBadge").textContent = `서버 ${liveRankStr}`;
         $("rankBadge").style.background = base + "33";
         $("rankBadge").style.color = acc;
         const tierFrac = rp >= 3000 ? Math.min(1, ((rp - 3000) % 1200) / 1200) : Math.min(1, (rp % 250) / 250);
         $("tierFill").style.width = `${Math.round(tierFrac * 100)}%`;
         $("tierFill").style.background = acc;
         $("streakText").textContent = `연속 ${sum.streak || 0}일`;
-        drawTierEmblem(sum);
+        drawTierEmblem({ ...sum, tier: liveTier });
       }
       if (sum.active_battle && sum.active_battle.date === d) {
         const ab = sum.active_battle;
+        const canWin = mins >= Number(ab.target_min);
         $("battleCard").style.display = "block";
-        $("battleTitle").textContent = `🔥 vs ${ab.rival_name} (목표 ${ab.target_min}분)`;
-        $("battleDesc").textContent = `나 ${mins}분 · 승 +${ab.win_rp} / 패 -${ab.wager_rp} RP`;
+        $("battleCard").style.borderColor = canWin ? "var(--green)" : "#78350F";
+        $("battleTitle").textContent = canWin ? `🏆 vs ${ab.rival_name} 목표 돌파!` : `🔥 vs ${ab.rival_name} (목표 ${ab.target_min}분)`;
+        $("battleTitle").style.color = canWin ? "var(--green)" : "var(--yellow)";
+        $("battleDesc").textContent = `나 ${mins}분 / ${ab.target_min}분 · 승 +${ab.win_rp} / 패 -${ab.wager_rp} RP`;
+        $("battleFill").style.width = `${Math.min(100, Math.round((mins / Math.max(1, Number(ab.target_min))) * 100))}%`;
+        $("battleFill").style.background = canWin ? "var(--green)" : "var(--yellow)";
+        $("claimBattleBtn").style.display = canWin ? "block" : "none";
+        $("claimBattleBtn").textContent = `🏆 승리 확정 (+${ab.win_rp} RP 수령)`;
       } else {
         $("battleCard").style.display = "none";
       }
@@ -396,7 +437,14 @@
                 if (Number(v) > lv) state.records[k] = Number(v);
               }
             }
-            if (remote.summary) state.summary = remote.summary;
+            if (remote.summary) {
+              // PC가 이미 모바일 정산을 흡수했으면 중복 합산 방지
+              if (!remote.summary.active_battle && (!remote.claimed_battles || remote.claimed_battles.length === 0)) {
+                state.mobileBonusRp = 0;
+                state.claimedBattles = [];
+              }
+              state.summary = remote.summary;
+            }
             saveState();
             render();
             renderCalendar();
@@ -410,6 +458,7 @@
           updated_at: new Date().toISOString(),
           records: mergedRecs,
           summary: state.summary || {},
+          claimed_battles: state.claimedBattles || [],
         };
         const pr = await fetch(`https://api.github.com/gists/${cfg.gistId}`, {
           method: "PATCH",
@@ -439,6 +488,31 @@
       saveState();
       render();
       renderCalendar();
+    };
+
+    $("claimBattleBtn").onclick = () => {
+      const d = todayStr();
+      const ab = state.summary?.active_battle;
+      if (!ab || ab.date !== d) return;
+      const mins = Math.floor(currentDaySeconds() / 60);
+      if (mins < Number(ab.target_min)) return;
+      const winRp = Number(ab.win_rp || 0);
+      state.mobileBonusRp = Number(state.mobileBonusRp || 0) + winRp;
+      state.claimedBattles = state.claimedBattles || [];
+      state.claimedBattles.push({
+        date: d,
+        slot_rank: ab.slot_rank || 1,
+        rival_name: ab.rival_name,
+        my_min: mins,
+        rival_min: ab.target_min,
+        wager_rp: ab.wager_rp,
+        delta_rp: winRp,
+        won: true,
+      });
+      state.summary.active_battle = null;
+      saveState();
+      render();
+      syncWithGist(true);
     };
 
     $("editTodayBtn").onclick = () => openEditModal(todayStr());
