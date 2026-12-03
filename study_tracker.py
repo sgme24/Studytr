@@ -3330,7 +3330,7 @@ class StudyTrackerApp:
         active_cnt = sum(1 for e in visible_entries if e["studying"])
         raw_s_mins = self.get_raw_study_minutes()
         self.lb_my_rank_lbl.configure(
-            text=f"{day_num}일차({week_num}/8주) · {rank_badge} · {my_rk['full_name']} ({my_mins:,} RP · {raw_s_mins // 60}h {raw_s_mins % 60:02d}m)",
+            text=f"{day_num}일차 · {rank_badge} · {my_rk['full_name']} · {my_mins:,} RP ({raw_s_mins // 60}h {raw_s_mins % 60:02d}m)",
             fg=my_rk["accent_color"],
         )
         self.lb_active_count_lbl.configure(
@@ -3564,17 +3564,17 @@ class StudyTrackerApp:
         # 1) 좌측 순위 표기 (pack_propagate(False)를 쓰지 않아 창 크기/DPI와 무관하게 절대 잘리지 않음)
         if self.lb_filter_mode == "all" or pos <= EXACT_RANK_CUTOFF or r_mins >= 3000:
             pos_txt = f"{pos:,}등"
-            sub_pos_txt = "내 위치" if is_me else f"상위 {max(0.01, pos / n_pop * 100):.2f}%"
+            sub_pos_txt = "내 위치" if is_me else f"{max(0.01, pos / n_pop * 100):.2f}%"
         else:
-            pos_txt = format_server_rank(pos, n_pop)
+            pos_txt = format_server_rank(pos, n_pop).replace("상위 ", "")
             my_srv_rank, _, _ = self.get_my_server_rank(my_mins)
             rel_step = my_srv_rank - pos
             if is_me:
                 sub_pos_txt = "내 위치"
             elif rel_step > 0:
-                sub_pos_txt = f"내 앞 ▲{rel_step}"
+                sub_pos_txt = f"앞 ▲{rel_step}"
             else:
-                sub_pos_txt = f"내 뒤 ▼{abs(rel_step)}"
+                sub_pos_txt = f"뒤 ▼{abs(rel_step)}"
 
         pos_box = tk.Frame(card, bg=card_bg)
         pos_box.pack(side="left", padx=(0, self.S(8)))
@@ -3582,8 +3582,8 @@ class StudyTrackerApp:
         tk.Label(
             pos_box,
             text=pos_txt,
-            font=("맑은 고딕", 10, "bold") if "상위" in pos_txt else ("맑은 고딕", 11, "bold"),
-            width=8,
+            font=("맑은 고딕", 10, "bold") if "%" in pos_txt else ("맑은 고딕", 11, "bold"),
+            width=6,
             bg=card_bg,
             fg=pos_fg,
             anchor="w",
@@ -3593,7 +3593,7 @@ class StudyTrackerApp:
             pos_box,
             text=sub_pos_txt,
             font=("맑은 고딕", 8),
-            width=8,
+            width=7,
             bg=card_bg,
             fg=rk["accent_color"] if is_me else TEXT_MUTED,
             anchor="w",
@@ -3626,13 +3626,10 @@ class StudyTrackerApp:
 
         if is_me:
             raw_m = int(item.get("raw_study_mins", self.get_raw_study_minutes()))
-            sh = raw_m // 60
-            sm = raw_m % 60
-            rp_lbl_txt = f"{r_mins:,} RP (순공 {sh}h {sm:02d}m)"
+            sh, sm = raw_m // 60, raw_m % 60
         else:
-            sh = r_mins // 60
-            sm = r_mins % 60
-            rp_lbl_txt = f"{r_mins:,} RP ({sh}h {sm:02d}m)"
+            sh, sm = r_mins // 60, r_mins % 60
+        rp_lbl_txt = f"{r_mins:,} RP ({sh}h {sm:02d}m)"
 
         tk.Label(
             right_box,
@@ -3645,15 +3642,15 @@ class StudyTrackerApp:
 
         if is_me:
             rp_b = self.get_rp_bonus()
-            gap_txt = f"오늘 +{item['today_min']:,}m · 보너스 {rp_b:+d} RP"
+            gap_txt = f"오늘 +{item['today_min']:,}m · {rp_b:+d} RP"
             gap_col = rk["accent_color"]
         else:
             diff = r_mins - my_mins
             if diff > 0:
-                gap_txt = f"나보다 +{diff:,} RP 앞섬"
+                gap_txt = f"+{diff:,} RP 앞섬"
                 gap_col = "#F87171"
             elif diff < 0:
-                gap_txt = f"나보다 {diff:,} RP 뒤처짐"
+                gap_txt = f"{diff:,} RP 뒤처짐"
                 gap_col = "#38BDF8"
             else:
                 gap_txt = "동점 (내가 우위)"
@@ -3675,6 +3672,13 @@ class StudyTrackerApp:
         name_row = tk.Frame(mid_box, bg=card_bg)
         name_row.pack(fill="x")
 
+        if item["studying"]:
+            dot_txt = "🔥 " if is_battle_target else "● "
+            dot_col = "#FDE047" if is_battle_target else "#10B981"
+        else:
+            dot_txt, dot_col = "· ", TEXT_MUTED
+        tk.Label(name_row, text=dot_txt, font=("맑은 고딕", 9, "bold"), bg=card_bg, fg=dot_col).pack(side="left")
+
         disp_name = f"{item['name']} (나)" if is_me else item["name"]
         name_lbl = tk.Label(
             name_row,
@@ -3693,7 +3697,7 @@ class StudyTrackerApp:
         if not is_me and s_rank is not None:
             battle_btn = tk.Button(
                 name_row,
-                text="🔥 대결중" if is_battle_target else "⚔ 배틀",
+                text="🔥 대결" if is_battle_target else "⚔ 배틀",
                 font=("맑은 고딕", 7, "bold"),
                 bg="#FDE047" if is_battle_target else "#3B1D24",
                 fg="#0A0A0A" if is_battle_target else "#FDA4AF",
@@ -3707,32 +3711,15 @@ class StudyTrackerApp:
             )
             battle_btn.pack(side="left", padx=(self.S(5), 0))
 
-        if item["studying"]:
-            tk.Label(
-                name_row,
-                text=" 🔥 각성중" if is_battle_target else " ● 공부중",
-                font=("맑은 고딕", 8, "bold"),
-                bg=card_bg,
-                fg="#FDE047" if is_battle_target else "#10B981",
-            ).pack(side="left")
-        else:
-            tk.Label(
-                name_row,
-                text=" · 대기",
-                font=("맑은 고딕", 8),
-                bg=card_bg,
-                fg=TEXT_MUTED,
-            ).pack(side="left")
-
         if is_battle_target and isinstance(ab, dict):
             eff_t = max(int(ab.get("rival_target_min", 0)), int(item.get("daily_target_min", 0)))
-            target_hint = f" · 승리목표 {eff_t}m"
+            target_hint = f" (목표{eff_t}m)"
         else:
             target_hint = ""
 
         tk.Label(
             mid_box,
-            text=f"{rk['full_name']} · 오늘 {item['today_min']:,}m{target_hint}",
+            text=f"{rk['full_name']} · {item['today_min']:,}m{target_hint}",
             font=("Consolas", 9, "bold"),
             bg=card_bg,
             fg=rk["accent_color"],

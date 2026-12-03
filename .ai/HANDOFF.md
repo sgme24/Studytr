@@ -79,6 +79,11 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Files: `study_tracker.py`, `.ai/HANDOFF.md`
 - Not verified / next: Run `unittest discover -s tests`.
 
+## 2026-12-03 22:15 - Antigravity
+- Done: Compacted leaderboard top summary, percentage column (`0.01%` without `상위`), right-side RP/gap text, and moved studying/awake indicator to a compact dot/icon before rival names in `study_tracker.py` so nothing clips at 940x600.
+- Files: `study_tracker.py`, `.ai/HANDOFF.md`
+- Not verified / next: Run `unittest discover -s tests`.
+
 ## 2026-12-03 06:15 - Antigravity
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`
