@@ -44,6 +44,11 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Files: `cloud_sync.py`, `study_tracker.py`, `docs/index.html`, `docs/manifest.json`, `docs/icon.svg`, `tests/test_cloud_sync.py`, `.gitignore`, `.ai/HANDOFF.md`
 - Not verified / next: `unittest discover -s tests` passed; live GitHub Gist API roundtrip and GitHub Pages mobile browser rendering require user's GitHub repo/PAT setup.
 
+## 2026-12-03 15:01 - Antigravity
+- Done: Added SVG tier emblem badge, LP/RP bar, and tier color card to mobile PWA (`docs/index.html`) and included `tier_idx`, `leg_lv`, `cur_lp`, `base_color` in `study_tracker.py`'s `_build_cloud_summary()`.
+- Files: `docs/index.html`, `study_tracker.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified with `unittest discover -s tests`; needs push to GitHub `Studytr` (`main`) for live GitHub Pages update.
+
 ## 2026-12-03 06:15 - Antigravity
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`

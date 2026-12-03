@@ -66,6 +66,13 @@
     .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
     .status-dot.ok { background: var(--green); }
     .status-dot.err { background: var(--red); }
+    .tier-card {
+      display: flex; align-items: center; gap: 14px; margin-top: 12px;
+      padding: 12px; border-radius: 12px; background: #0C0C0E; border: 1px solid var(--border);
+    }
+    .emblem { width: 64px; height: 64px; flex-shrink: 0; }
+    .tier-name { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+    .tier-sub { font-size: 12px; color: var(--sub); margin-top: 2px; }
   </style>
 </head>
 <body>
@@ -74,16 +81,23 @@
       <div class="row">
         <div>
           <div class="title" id="userName">Study Tracker</div>
-          <div class="sub" id="tierLine">동기화 설정 필요</div>
+          <div class="muted"><span class="status-dot" id="syncDot"></span> <span id="syncMsg">대기 중</span></div>
         </div>
         <div class="row">
           <button class="btn btn-sm" id="syncBtn">↻ 동기화</button>
           <button class="btn btn-sm" id="cfgBtn">⚙</button>
         </div>
       </div>
-      <div class="row" style="margin-top:10px;">
-        <span class="badge" id="rankBadge">-</span>
-        <span class="muted"><span class="status-dot" id="syncDot"></span> <span id="syncMsg">대기 중</span></span>
+      <div class="tier-card" id="tierCard">
+        <svg class="emblem" id="tierSvg" viewBox="0 0 100 100"></svg>
+        <div style="flex:1; min-width:0;">
+          <div class="row">
+            <span class="tier-name" id="tierName">-</span>
+            <span class="badge" id="rankBadge">-</span>
+          </div>
+          <div class="tier-sub" id="tierLine">동기화 설정 필요</div>
+          <div class="bar-bg" style="height:7px; margin-top:8px;"><div class="bar-fill" id="tierFill"></div></div>
+        </div>
       </div>
     </div>
 
@@ -168,6 +182,35 @@
       return sec;
     }
 
+    function drawTierEmblem(sum) {
+      const acc = sum.accent_color || "#C084FC";
+      const base = sum.base_color || "#7E22CE";
+      const tName = sum.tier || "Rookie IV";
+      const isMasterPlus = /Master|Grandmaster|Legendary/i.test(tName);
+      const isLeg = /Legendary/i.test(tName);
+      const starMatch = tName.match(/★(\d+)/);
+      const stars = starMatch ? Number(starMatch[1]) : 0;
+      const wings = isMasterPlus ? `
+        <path d="M16 42 L4 26 L22 34 L10 52 L24 52 Z" fill="${base}" opacity="0.85"/>
+        <path d="M84 42 L96 26 L78 34 L90 52 L76 52 Z" fill="${base}" opacity="0.85"/>` : "";
+      const crown = isLeg ? `<polygon points="34,20 42,8 50,18 58,8 66,20" fill="${acc}"/>` : "";
+      const starRow = stars > 0 ? `<text x="50" y="92" text-anchor="middle" fill="#FDE047" font-size="11" font-weight="bold">${"★".repeat(stars)}</text>` : "";
+      $("tierSvg").innerHTML = `
+        <defs>
+          <radialGradient id="tg" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="${acc}" stop-opacity="0.35"/>
+            <stop offset="100%" stop-color="${base}" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle cx="50" cy="50" r="46" fill="url(#tg)"/>
+        ${wings}${crown}
+        <polygon points="50,14 78,28 74,62 50,82 26,62 22,28" fill="#18181B" stroke="${acc}" stroke-width="3.5"/>
+        <polygon points="50,23 68,33 65,57 50,72 35,57 32,33" fill="${base}" opacity="0.88"/>
+        <polygon points="50,32 58,47 50,62 42,47" fill="${acc}"/>
+        ${starRow}
+      `;
+    }
+
     function render() {
       const d = todayStr();
       const sec = currentDaySeconds();
@@ -184,10 +227,23 @@
       $("goalText").textContent = `${mins} / ${goal}분 (${Math.min(100, Math.floor(mins * 100 / Math.max(1, goal)))}%)`;
       $("goalFill").style.width = `${Math.min(100, (mins / Math.max(1, goal)) * 100)}%`;
       if (sum.tier) {
-        $("tierLine").textContent = `${sum.tier} · ${Number(sum.total_rp || 0).toLocaleString()} RP`;
+        const acc = sum.accent_color || "#C084FC";
+        const base = sum.base_color || acc;
+        const rp = Number(sum.total_rp || 0);
+        const lp = sum.cur_lp != null ? Number(sum.cur_lp) : Math.max(0, rp - 3000);
+        $("tierName").textContent = sum.tier;
+        $("tierName").style.color = acc;
+        $("tierCard").style.borderColor = base;
+        $("tierLine").textContent = rp >= 3000 ? `${lp.toLocaleString()} LP · 총 ${rp.toLocaleString()} RP` : `${rp.toLocaleString()} RP`;
         $("rankBadge").textContent = `서버 ${sum.rank_str || "-"}`;
+        $("rankBadge").style.background = base + "33";
+        $("rankBadge").style.color = acc;
+        const tierFrac = rp >= 3000 ? Math.min(1, ((rp - 3000) % 1200) / 1200) : Math.min(1, (rp % 250) / 250);
+        $("tierFill").style.width = `${Math.round(tierFrac * 100)}%`;
+        $("tierFill").style.background = acc;
+        $("goalFill").style.background = acc;
         $("streakText").textContent = `연속 ${sum.streak || 0}일`;
-        if (sum.accent_color) $("goalFill").style.background = sum.accent_color;
+        drawTierEmblem(sum);
       }
       if (sum.active_battle && sum.active_battle.date === d) {
         const ab = sum.active_battle;
