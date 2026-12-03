@@ -54,10 +54,12 @@ class TestSaveLoad(Base):
 
     def test_legacy_dead_keys_dropped(self):
         app = self.boot({"coins": 5, "owned_items": [], "equipped_items": {}, "daily_goal_hours": 3,
-                         "daily_notes": {D(0): {"text": "x"}}, "records": {D(0): {"seconds": 60, "memo": ""}}})
-        for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes"):
+                         "daily_notes": {D(0): {"text": "x"}}, "subjects": ["일반"], "current_subject": "일반",
+                         "records": {D(0): {"seconds": 60, "memo": "", "subjects": {"일반": 60}}}})
+        for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes", "subjects", "current_subject"):
             self.assertNotIn(k, app.data)
         self.assertNotIn("memo", app.data["records"][D(0)])
+        self.assertNotIn("subjects", app.data["records"][D(0)])
         self.assertEqual(app.data["streak_freezes"], 1)
 
 
@@ -67,18 +69,6 @@ class TestPastQuestRP(Base):
         app._reconcile_all_settlements()
         self.assertEqual(app.data["rp_bonus"], 110)
         self.assertTrue(app.goal_btn.cget("text").startswith("🎯 주간"))
-
-
-class TestSubjects(Base):
-    def test_accumulate_and_never_negative(self):
-        app = self.boot({"records": {D(0): rec(600)}})
-        self.assertEqual(app.get_subject_breakdown(D(0), D(0)), {"일반": 600})
-        app.set_subject("수학"); app.add_study_seconds(D(0), 300)
-        app.set_subject("영어"); app.add_study_seconds(D(0), 200)
-        app.add_study_seconds(D(0), -700)
-        self.assertEqual(app.data["records"][D(0)]["subjects"], {"수학": 300, "영어": 100})
-        app.add_study_seconds(D(0), -99999)
-        self.assertEqual(sum(app.data["records"][D(0)]["subjects"].values()), 0)
 
 
 class TestStreakFreeze(Base):

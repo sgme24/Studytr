@@ -550,8 +550,6 @@ class StudyTrackerApp:
             "quest_rp": 0,
             "weekly_goal_hours": 35,
             "unlocked_achievements": [],
-            "subjects": ["일반", "수학", "영어", "전공", "코딩"],
-            "current_subject": "일반",
             "streak_freezes": 1,
             "freeze_used_dates": [],
             "freeze_awarded_weeks": [],
@@ -566,10 +564,11 @@ class StudyTrackerApp:
                     pass
                 for k, v in default_data.items():
                     loaded.setdefault(k, v)
-                for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes"):  # 제거된 기능 잔재
+                for k in ("coins", "owned_items", "equipped_items", "daily_goal_hours", "daily_notes", "subjects", "current_subject"):  # 제거된 기능 잔재
                     loaded.pop(k, None)
                 for v in loaded["records"].values():
                     v.pop("memo", None)
+                    v.pop("subjects", None)
                 if not loaded.get("season_seconds"):
                     total_rec_sec = sum(int(v.get("seconds", 0)) for v in loaded.get("records", {}).values())
                     if total_rec_sec > 0 and loaded.get("season", 1) == 1:
@@ -980,7 +979,6 @@ class StudyTrackerApp:
                 "anchor_day_sec": self.get_day_seconds(today_str),
                 "anchor_season_sec": int(self.data.get("season_seconds", 0)),
                 "date": today_str,
-                "subject": self.data.get("current_subject") or "일반",
             }
             bs = self._get_active_battle_snapshot()
             if bs:  # 위젯이 배틀 격차를 보여줄 수 있게 라이벌 현재 순공을 함께 기록
@@ -2269,46 +2267,6 @@ class StudyTrackerApp:
     def get_week_seconds(self, week_offset: int = 0) -> int:
         return sum(self.get_day_seconds(ds) for ds in self._week_days(week_offset))
 
-    # --- 과목 ---
-    def set_subject(self, name: str):
-        if name in self.data["subjects"]:
-            self.data["current_subject"] = name
-            self.save_data()
-            self.refresh_motivation_ui()
-
-    def add_subject(self, name) -> bool:
-        name = (name or "").strip()[:12]
-        if not name or name in self.data["subjects"]:
-            return False
-        self.data["subjects"].append(name)
-        self.set_subject(name)
-        return True
-
-    def remove_subject(self, name: str) -> bool:
-        """목록에서만 제거 — 과거 기록의 과목별 시간은 통계에 그대로 남는다."""
-        if name == "일반" or name not in self.data["subjects"]:
-            return False
-        self.data["subjects"].remove(name)
-        if self.data["current_subject"] == name:
-            self.data["current_subject"] = "일반"
-        self.save_data()
-        self.refresh_motivation_ui()
-        return True
-
-    def get_subject_breakdown(self, start: str, end: str) -> dict:
-        """[start, end] 기간의 과목별 초. 과목 태그가 없는 예전 기록은 '일반'으로 집계."""
-        out = {}
-        for ds, rec in self.data["records"].items():
-            if not (start <= ds <= end):
-                continue
-            subs = rec.get("subjects") or {}
-            for n, s in subs.items():
-                out[n] = out.get(n, 0) + int(s)
-            rest = int(rec.get("seconds", 0)) - sum(int(s) for s in subs.values())
-            if rest > 0:
-                out["일반"] = out.get("일반", 0) + rest
-        return {k: v for k, v in out.items() if v > 0}
-
     def get_weekly_review(self) -> dict:
         days = self._week_days()
         this_s, last_s = self.get_week_seconds(), self.get_week_seconds(-1)
@@ -2347,18 +2305,9 @@ class StudyTrackerApp:
         grid = tk.Frame(win, bg=BG_PANEL)
         grid.pack(fill="both", expand=True)
         for i, (title, start, end) in enumerate(periods):
-            bd = self.get_subject_breakdown(start, end)
-            total = sum(bd.values())
-            cell = tk.Frame(grid, bg=BG_PANEL)
-            cell.grid(row=i // 2, column=i % 2, sticky="new", padx=self.S(8), pady=self.S(6))
-            tk.Label(cell, text=f"{title} · {format_mins_hm(total // 60)}", font=("맑은 고딕", 10, "bold"), bg=BG_PANEL, fg=TEXT_MAIN, anchor="w").pack(fill="x")
-            if not bd:
-                tk.Label(cell, text="기록 없음", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_MUTED, anchor="w").pack(fill="x")
-            for name, sec in sorted(bd.items(), key=lambda kv: -kv[1]):
-                tk.Label(cell, text=f"{name}  {format_mins_hm(sec // 60)} ({sec * 100 // total}%)", font=("맑은 고딕", 9), bg=BG_PANEL, fg=TEXT_SUB, anchor="w").pack(fill="x")
-                track = tk.Frame(cell, bg=BG_MAIN, height=self.S(6), width=self.S(220))
-                track.pack(fill="x", pady=(0, self.S(3)))
-                tk.Frame(track, bg="#38BDF8").place(x=0, y=0, relheight=1, relwidth=sec / total)
+            total = sum(int(r.get("seconds", 0)) for ds, r in self.data["records"].items() if start <= ds <= end)
+            tk.Label(grid, text=f"{title} · {format_mins_hm(total // 60)}", font=("맑은 고딕", 10, "bold"), bg=BG_PANEL, fg=TEXT_MAIN,
+                     anchor="w").grid(row=i // 2, column=i % 2, sticky="w", padx=self.S(8), pady=self.S(6))
         self._center_window(win, 520, 0)
 
     def evaluate_progress(self, streak: int = None):
@@ -2928,19 +2877,6 @@ class StudyTrackerApp:
         new_sec = max(0, old_sec + sec_to_add)
         actual_diff = new_sec - old_sec
         rec["seconds"] = new_sec
-
-        subs = rec.setdefault("subjects", {})
-        cur_subj = self.data.get("current_subject") or "일반"
-        if actual_diff > 0:
-            subs[cur_subj] = int(subs.get(cur_subj, 0)) + actual_diff
-        # 수동 감소: 과목 합이 하루 총합을 넘지 않도록 현재 과목부터 차감 (미분류분이 먼저 흡수)
-        excess = sum(int(v) for v in subs.values()) - new_sec
-        for name in [cur_subj] + [n for n in subs if n != cur_subj]:
-            if excess <= 0:
-                break
-            cut = min(excess, int(subs.get(name, 0)))
-            subs[name] = int(subs.get(name, 0)) - cut
-            excess -= cut
 
         if actual_diff != 0:
             self.ensure_rivals_initialized()
