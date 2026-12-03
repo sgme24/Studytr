@@ -152,11 +152,9 @@ def compute_tracker_snapshot(
         extra = max(0, int(now_dt.timestamp() - anchor_ts))
         today_sec = max(rec_sec, int(status.get("anchor_day_sec", rec_sec)) + extra)
         season_sec = max(raw_season_sec, int(status.get("anchor_season_sec", raw_season_sec)) + extra)
-        subject = str(status.get("subject") or data.get("current_subject") or "일반")
     else:
         today_sec = rec_sec
         season_sec = raw_season_sec
-        subject = str(data.get("current_subject") or "일반")
 
     raw_mins = max(0, season_sec // 60)
     rp = max(0, raw_mins + int(data.get("rp_bonus", 0)))
@@ -199,7 +197,6 @@ def compute_tracker_snapshot(
         "step_span": max(1, step_span),
         "srv_rank": srv_rank,
         "rank_label": rank_label,
-        "subject": subject,
         "goal_mins": goal_mins,
         "battle": battle,
     }
@@ -703,9 +700,9 @@ class StudyWidgetApp:
                 self.sub_lbl.config(text=f"⚔ {b.get('rival', '상대')} {sign}{st.format_mins_hm(abs(gap))}",
                                     fg=GREEN_RUN if gap >= 0 else "#F87171")
         elif running:
-            self.sub_lbl.config(text=f"● {snap['subject']} · {goal_pct}%", fg=GREEN_RUN)
+            self.sub_lbl.config(text=f"● 목표 {goal_pct}%", fg=GREEN_RUN)
         else:
-            self.sub_lbl.config(text=f"{snap['subject']} · 목표 {goal_pct}%", fg=TEXT_SUB)
+            self.sub_lbl.config(text=f"목표 {goal_pct}%", fg=TEXT_SUB)
 
         if running:
             self.toggle_btn.config(

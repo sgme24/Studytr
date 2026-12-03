@@ -74,7 +74,6 @@ class TestStudyWidget(unittest.TestCase):
         snap_live = sw.compute_tracker_snapshot(self.data_file, tracker_alive=True, now_dt=now)
         self.assertTrue(snap_live["is_running"])
         self.assertEqual(snap_live["today_sec"], 3625)
-        self.assertEqual(snap_live["subject"], "전공")
 
     def test_widget_renders_emblem_and_never_writes_study_data(self):
         r = self._new_root()
