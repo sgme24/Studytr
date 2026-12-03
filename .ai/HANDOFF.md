@@ -64,6 +64,11 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Files: `study_widget/study_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified with `unittest discover -s tests`; user needs to restart the desktop study widget to see the updated UI.
 
+## 2026-12-03 19:53 - Antigravity
+- Done: Moved `sub_lbl` (battle gap / hint) to its own row below `timer_lbl` in `study_widget/study_widget.py` so long rival names no longer overlap or get clipped by the timer.
+- Files: `study_widget/study_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified with `test_study_widget.py`; user needs to restart the desktop study widget.
+
 ## 2026-12-03 06:15 - Antigravity
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`

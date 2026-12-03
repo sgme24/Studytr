@@ -480,21 +480,21 @@ class StudyWidgetApp:
         self.bar_bg = tk.Canvas(self.right, height=self.S(4), bg=BG_BTN, highlightthickness=0)
         self.bar_bg.pack(fill="x", pady=(self.S(4), self.S(6)))
 
-        # 3행: 실시간 순공 타이머 + 현재 과목/목표율
+        # 3행: 실시간 순공 타이머 + (별도 줄) 배틀/힌트 상태
         self.mid_row = tk.Frame(self.right, bg=BG_OUTER, cursor="fleur")
-        self.mid_row.pack(fill="x", pady=(0, self.S(8)))
+        self.mid_row.pack(fill="x", pady=(0, self.S(1)))
 
         self.timer_lbl = tk.Label(
-            self.mid_row, text="00:00:00", font=("Consolas", 20, "bold"),
+            self.mid_row, text="00:00:00", font=("Consolas", 19, "bold"),
             bg=BG_OUTER, fg=TEXT_MAIN, cursor="fleur",
         )
         self.timer_lbl.pack(side="left")
 
         self.sub_lbl = tk.Label(
-            self.mid_row, text="일반", font=(FONT_NAME, 8, "bold"),
-            bg=BG_OUTER, fg=TEXT_SUB, anchor="e",
+            self.right, text="", font=(FONT_NAME, 8, "bold"),
+            bg=BG_OUTER, fg=TEXT_SUB, anchor="w", cursor="fleur",
         )
-        self.sub_lbl.pack(side="right", pady=(self.S(4), 0))
+        self.sub_lbl.pack(fill="x", pady=(0, self.S(4)))
 
         # 4행: ▶ 시작 / ⏸ 정지 버튼 + 본체 열기 버튼
         self.btn_row = tk.Frame(self.right, bg=BG_OUTER)
@@ -515,7 +515,7 @@ class StudyWidgetApp:
         self.open_btn.pack(side="right")
 
         # 드래그 & 우클릭 바인딩
-        for w in (self.emblem_cv, self.top_row, self.tier_lbl, self.rp_lbl, self.mid_row, self.timer_lbl):
+        for w in (self.emblem_cv, self.top_row, self.tier_lbl, self.rp_lbl, self.mid_row, self.timer_lbl, self.sub_lbl):
             w.bind("<ButtonPress-1>", self._start_drag)
             w.bind("<B1-Motion>", self._on_drag)
             w.bind("<ButtonRelease-1>", self._end_drag)
