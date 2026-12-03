@@ -49,6 +49,11 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Files: `docs/index.html`, `study_tracker.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified with `unittest discover -s tests`; needs push to GitHub `Studytr` (`main`) for live GitHub Pages update.
 
+## 2026-12-03 15:13 - Antigravity
+- Done: Removed the daily goal progress bar from `docs/index.html` and added a monthly heatmap calendar plus today/selected-date time-edit modal with Gist push.
+- Files: `docs/index.html`, `.ai/HANDOFF.md`
+- Not verified / next: Needs GitHub `Studytr` push and live mobile check.
+
 ## 2026-12-03 06:15 - Antigravity
 - Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
 - Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`

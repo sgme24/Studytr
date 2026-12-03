@@ -73,6 +73,20 @@
     .emblem { width: 64px; height: 64px; flex-shrink: 0; }
     .tier-name { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
     .tier-sub { font-size: 12px; color: var(--sub); margin-top: 2px; }
+    .btn-row { display: flex; gap: 8px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+    .cal-head { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+    .cal-cell {
+      background: #0E0E0E; border: 1px solid #222222; border-radius: 7px;
+      padding: 5px 4px; min-height: 48px; display: flex; flex-direction: column;
+      justify-content: space-between; cursor: pointer;
+    }
+    .cal-cell.empty { background: #0A0A0A; border-color: #161616; cursor: default; }
+    .cal-cell.today { border-color: #737373; }
+    .cal-cell.sel { border: 2px solid #E5E5E5; }
+    .cal-day { font-size: 10px; font-weight: 700; color: var(--sub); }
+    .cal-hm { font-family: ui-monospace, "Consolas", monospace; font-size: 10px; font-weight: 700; text-align: center; color: #FFFFFF; }
+    .cal-sel-bar { margin-top: 12px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
   </style>
 </head>
 <body>
@@ -107,16 +121,46 @@
         <span class="sub" id="streakText">연속 0일</span>
       </div>
       <div class="timer" id="timerDisplay">00:00:00</div>
-      <button class="btn btn-primary" id="toggleBtn">▶ 시작</button>
-      <div style="margin-top:14px;">
-        <div class="row"><span class="muted">오늘 목표</span><span class="muted" id="goalText">0 / 150분</span></div>
-        <div class="bar-bg"><div class="bar-fill" id="goalFill"></div></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="toggleBtn" style="flex:1;">▶ 시작</button>
+        <button class="btn" id="editTodayBtn" style="flex:0 0 auto; padding:14px 16px; font-size:14px; color:var(--sub);">시간 수정</button>
       </div>
     </div>
 
     <div class="card battle" id="battleCard" style="display:none;">
       <div class="title" style="color:var(--yellow); font-size:14px;" id="battleTitle">🔥 1:1 배틀</div>
       <div class="sub" style="margin-top:6px;" id="battleDesc">-</div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="row" style="gap:6px;">
+          <button class="btn btn-sm" id="prevMonthBtn">◀</button>
+          <span class="title" id="calTitle" style="font-family:ui-monospace,Consolas,monospace;">-</span>
+          <button class="btn btn-sm" id="nextMonthBtn">▶</button>
+          <button class="btn btn-sm" id="todayMonthBtn">오늘</button>
+        </div>
+        <span class="muted" id="calSummary">-</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-sel-bar row">
+        <span class="sub" id="selDateLabel" style="font-weight:700; color:var(--text);">-</span>
+        <button class="btn btn-sm" id="editSelBtn">시간 수정</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="editModal">
+    <div class="modal">
+      <div class="title" id="editTitle" style="margin-bottom:10px;">시간 수정</div>
+      <div class="row" style="gap:10px;">
+        <div style="flex:1;"><label class="sub">시간</label><input type="number" id="inHours" min="0" max="24" /></div>
+        <div style="flex:1;"><label class="sub">분</label><input type="number" id="inMins" min="0" max="59" /></div>
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <button class="btn btn-sm" id="closeEditBtn" style="flex:1;">취소</button>
+        <button class="btn btn-sm" id="saveEditBtn" style="flex:1; background:var(--accent); color:#0A0A0A;">적용</button>
+      </div>
     </div>
   </div>
 
@@ -222,10 +266,7 @@
 
       const sum = state.summary || {};
       $("userName").textContent = sum.name || "Study Tracker";
-      const goal = Number(sum.daily_goal_mins || 150);
       const mins = Math.floor(sec / 60);
-      $("goalText").textContent = `${mins} / ${goal}분 (${Math.min(100, Math.floor(mins * 100 / Math.max(1, goal)))}%)`;
-      $("goalFill").style.width = `${Math.min(100, (mins / Math.max(1, goal)) * 100)}%`;
       if (sum.tier) {
         const acc = sum.accent_color || "#C084FC";
         const base = sum.base_color || acc;
@@ -241,7 +282,6 @@
         const tierFrac = rp >= 3000 ? Math.min(1, ((rp - 3000) % 1200) / 1200) : Math.min(1, (rp % 250) / 250);
         $("tierFill").style.width = `${Math.round(tierFrac * 100)}%`;
         $("tierFill").style.background = acc;
-        $("goalFill").style.background = acc;
         $("streakText").textContent = `연속 ${sum.streak || 0}일`;
         drawTierEmblem(sum);
       }
@@ -253,6 +293,81 @@
       } else {
         $("battleCard").style.display = "none";
       }
+      if (selectedDate === d) {
+        $("selDateLabel").textContent = `${selectedDate} · ${fmtHMS(sec)}`;
+      }
+    }
+
+    const nowInit = new Date();
+    let calYear = nowInit.getFullYear(), calMonth = nowInit.getMonth() + 1;
+    let selectedDate = todayStr();
+    let editTargetDate = selectedDate;
+
+    function heatmapColors(sec) {
+      if (sec <= 0) return ["#0E0E0E", "#222222"];
+      if (sec < 3600) return ["#1A1A1A", "#333333"];
+      if (sec < 10800) return ["#262626", "#474747"];
+      if (sec < 21600) return ["#333333", "#666666"];
+      if (sec < 32400) return ["#424242", "#888888"];
+      return ["#52525B", "#D4D4D8"];
+    }
+
+    function fmtHMShort(sec) {
+      if (sec <= 0) return "";
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+      if (h > 0 && m > 0) return `${h}h ${m}m`;
+      if (h > 0) return `${h}h`;
+      return `${Math.max(1, m)}m`;
+    }
+
+    function renderCalendar() {
+      $("calTitle").textContent = `${calYear}. ${String(calMonth).padStart(2, "0")}`;
+      const grid = $("calGrid");
+      grid.innerHTML = "";
+      ["일","월","화","수","목","금","토"].forEach((d, i) => {
+        const h = document.createElement("div");
+        h.className = "cal-head";
+        h.style.color = (i === 0 || i === 6) ? "#A3A3A3" : "#6E6E6E";
+        h.textContent = d;
+        grid.appendChild(h);
+      });
+      const firstDay = new Date(calYear, calMonth - 1, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+      const tStr = todayStr();
+      let monthSec = 0, studyDays = 0;
+
+      for (let i = 0; i < 42; i++) {
+        const dayNum = i - firstDay + 1;
+        const cell = document.createElement("div");
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          cell.className = "cal-cell empty";
+          grid.appendChild(cell);
+          continue;
+        }
+        const ds = `${calYear}-${String(calMonth).padStart(2,"0")}-${String(dayNum).padStart(2,"0")}`;
+        const sec = ds === tStr ? currentDaySeconds() : Number(state.records[ds] || 0);
+        if (sec >= 60) { monthSec += sec; studyDays += 1; }
+        const [bg, br] = heatmapColors(sec);
+        cell.className = "cal-cell" + (ds === selectedDate ? " sel" : ds === tStr ? " today" : "");
+        cell.style.background = bg;
+        if (ds !== selectedDate && ds !== tStr) cell.style.borderColor = br;
+        cell.innerHTML = `<div class="cal-day" style="color:${ds===tStr?'#FFFFFF':'#A3A3A3'}">${dayNum}${ds===tStr?' •':''}</div><div class="cal-hm">${fmtHMShort(sec)}</div>`;
+        cell.onclick = () => { selectedDate = ds; renderCalendar(); };
+        grid.appendChild(cell);
+      }
+      const mh = Math.floor(monthSec / 3600), mm = Math.floor((monthSec % 3600) / 60);
+      $("calSummary").textContent = `${mh}h ${String(mm).padStart(2,"0")}m · ${studyDays}일`;
+      const selSec = selectedDate === tStr ? currentDaySeconds() : Number(state.records[selectedDate] || 0);
+      $("selDateLabel").textContent = `${selectedDate} · ${fmtHMS(selSec)}`;
+    }
+
+    function openEditModal(ds) {
+      editTargetDate = ds;
+      const curSec = ds === todayStr() ? currentDaySeconds() : Number(state.records[ds] || 0);
+      $("editTitle").textContent = `${ds} 순공시간 설정`;
+      $("inHours").value = Math.floor(curSec / 3600);
+      $("inMins").value = Math.floor((curSec % 3600) / 60);
+      $("editModal").classList.add("open");
     }
 
     function setSyncUI(ok, msg) {
@@ -284,6 +399,7 @@
             if (remote.summary) state.summary = remote.summary;
             saveState();
             render();
+            renderCalendar();
           }
         }
         // Push merged snapshot (include live running seconds on today's date)
@@ -322,6 +438,40 @@
       }
       saveState();
       render();
+      renderCalendar();
+    };
+
+    $("editTodayBtn").onclick = () => openEditModal(todayStr());
+    $("editSelBtn").onclick = () => openEditModal(selectedDate);
+    $("closeEditBtn").onclick = () => $("editModal").classList.remove("open");
+    $("saveEditBtn").onclick = () => {
+      const h = Math.max(0, parseInt($("inHours").value || "0", 10) || 0);
+      const m = Math.max(0, parseInt($("inMins").value || "0", 10) || 0);
+      const newSec = Math.min(86400, h * 3600 + m * 60);
+      if (editTargetDate === todayStr() && state.running) {
+        state.running = false;
+        state.startedAt = 0;
+      }
+      state.records[editTargetDate] = newSec;
+      saveState();
+      $("editModal").classList.remove("open");
+      render();
+      renderCalendar();
+      syncWithGist(true);
+    };
+    $("prevMonthBtn").onclick = () => {
+      if (calMonth === 1) { calYear--; calMonth = 12; } else { calMonth--; }
+      renderCalendar();
+    };
+    $("nextMonthBtn").onclick = () => {
+      if (calMonth === 12) { calYear++; calMonth = 1; } else { calMonth++; }
+      renderCalendar();
+    };
+    $("todayMonthBtn").onclick = () => {
+      const n = new Date();
+      calYear = n.getFullYear(); calMonth = n.getMonth() + 1;
+      selectedDate = todayStr();
+      renderCalendar();
     };
 
     $("syncBtn").onclick = () => syncWithGist(false);
@@ -343,6 +493,7 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 
     render();
+    renderCalendar();
     syncWithGist(false);
   </script>
 </body>
