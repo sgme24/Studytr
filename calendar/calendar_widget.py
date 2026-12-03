@@ -845,7 +845,10 @@ class CalendarWidgetApp:
                     lowest = self._find_lowest_normal_window()
                     if lowest:
                         ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
-                        if (ex & win32con.WS_EX_TOPMOST) or win32gui.GetWindow(lowest, win32con.GW_HWNDNEXT) != self._hwnd:
+                        cur = win32gui.GetWindow(lowest, win32con.GW_HWNDNEXT)
+                        while cur and cur != self._hwnd and win32gui.GetWindowText(cur) in ("Desktop Calendar", "Study Status Widget"):
+                            cur = win32gui.GetWindow(cur, win32con.GW_HWNDNEXT)
+                        if (ex & win32con.WS_EX_TOPMOST) or cur != self._hwnd:
                             win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
                             win32gui.SetWindowPos(self._hwnd, lowest, 0, 0, 0, 0, flags)
                     else:

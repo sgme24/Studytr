@@ -93,3 +93,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Handled Google OAuth 7-day testing refresh-token expiry (`invalid_grant`) in `calendar/calendar_widget.py` by clearing the expired token file (preserving cached events), surfacing a clear re-login + "앱 게시" message, and auto-opening Settings on manual sync failure. Aligned `study_widget/study_widget.py` default position directly beneath `calendar_data.json`'s geometry so it doesn't overlap resized calendars.
 - Files: `calendar/calendar_widget.py`, `study_widget/study_widget.py`, `tests/test_calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: User needs to re-authenticate Google Calendar once (and optionally click "앱 게시" in Google Cloud Console Audience page to remove 7-day expiry) and launch `study_widget/스터디 위젯.lnk`.
+
+## 2026-12-04 06:56 - Antigravity
+- Done: Updated `_apply_pin_mode()` in both `study_widget/study_widget.py` and `calendar/calendar_widget.py` to skip sibling widget HWNDs when checking `GW_HWNDNEXT` below `lowest`, stopping the 600ms Z-order tug-of-war flicker.
+- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified with widget & calendar unit tests; user needs to restart both widgets.
