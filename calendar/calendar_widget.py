@@ -840,7 +840,9 @@ class CalendarWidgetApp:
                     win32gui.SetWindowPos(self._hwnd, modal_hwnds[-1], 0, 0, 0, 0, flags)
                 elif time.time() < self._startup_grace_until or is_own:
                     # 실행 직후 5초간 & 위젯 조작 중에는 탐색기 위에도 확실히 보이도록 최상위 유지
-                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                    ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
+                    if not (ex & win32con.WS_EX_TOPMOST):
+                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                 else:
                     lowest = self._find_lowest_normal_window()
                     if lowest:
@@ -853,7 +855,9 @@ class CalendarWidgetApp:
                             win32gui.SetWindowPos(self._hwnd, lowest, 0, 0, 0, 0, flags)
                     else:
                         # 모든 일반 창이 최소화된 상태(Win+D 등)
-                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                        ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
+                        if not (ex & win32con.WS_EX_TOPMOST):
+                            win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
             else:
                 win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
         except Exception:

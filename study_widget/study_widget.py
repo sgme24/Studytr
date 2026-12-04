@@ -410,7 +410,9 @@ class StudyWidgetApp:
                         win32gui.SetWindowPos(mh, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                     win32gui.SetWindowPos(self._hwnd, modal_hwnds[-1], 0, 0, 0, 0, flags)
                 elif time.time() < self._startup_grace_until or is_own:
-                    win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                    ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
+                    if not (ex & win32con.WS_EX_TOPMOST):
+                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
                 else:
                     lowest = self._find_lowest_normal_window()
                     if lowest:
@@ -422,7 +424,9 @@ class StudyWidgetApp:
                             win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
                             win32gui.SetWindowPos(self._hwnd, lowest, 0, 0, 0, 0, flags)
                     else:
-                        win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+                        ex = win32gui.GetWindowLong(self._hwnd, win32con.GWL_EXSTYLE)
+                        if not (ex & win32con.WS_EX_TOPMOST):
+                            win32gui.SetWindowPos(self._hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
             else:
                 win32gui.SetWindowPos(self._hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
         except Exception:

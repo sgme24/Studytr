@@ -98,3 +98,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Updated `_apply_pin_mode()` in both `study_widget/study_widget.py` and `calendar/calendar_widget.py` to skip sibling widget HWNDs when checking `GW_HWNDNEXT` below `lowest`, stopping the 600ms Z-order tug-of-war flicker.
 - Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified with widget & calendar unit tests; user needs to restart both widgets.
+
+## 2026-12-04 11:44 - Antigravity
+- Done: Repaired git worktree paths after OneDrive->Desktop move and skipped redundant `SetWindowPos(..., HWND_TOPMOST)` when `WS_EX_TOPMOST` is already set (`lowest == 0` / startup grace / `is_own`) in `study_widget/study_widget.py` and `calendar/calendar_widget.py`.
+- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
+- Not verified / next: Verified with widget & calendar unit tests; user should open IDE workspace at `C:\Users\tmdgu\Desktop\G` and restart both widgets.
