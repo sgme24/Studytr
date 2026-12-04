@@ -45,6 +45,17 @@ if sys.platform == "win32":
             pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR)
+_SW_DIR = os.path.join(ROOT_DIR, "study_widget")
+for _d in (ROOT_DIR, _SW_DIR):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
+try:
+    import study_widget as sw
+    import study_tracker as st
+except Exception:
+    sw = None
+    st = None
 DATA_FILE = os.path.join(BASE_DIR, "calendar_data.json")
 TOKEN_FILE = os.path.join(BASE_DIR, "calendar_token.json")
 DEFAULT_CREDS_FILE = os.path.join(BASE_DIR, "google_credentials.json")
@@ -677,14 +688,20 @@ class CalendarWidgetApp:
         self._more_hits: list[tuple[float, float, float, float, str]] = []
         self._cell_hits: list[tuple[float, float, float, float, str]] = []
         self._grip_box: tuple[float, float, float, float] | None = None
+        self._study_data_file = os.path.join(ROOT_DIR, "study_data.json") if not self.headless else os.path.join(os.path.dirname(DATA_FILE), "_test_study_data.json")
+        self._study_last_emblem_key = None
+        self._study_hint_text = ""
+        self._study_hint_until = 0.0
 
         self._setup_window()
         self._build_ui()
         self.render_calendar()
+        self._refresh_study_dock()
 
         if not self.headless:
             self.root.after(150, self._init_win32_after_map)
             self.root.after(600, self._enforce_pin_loop)
+            self.root.after(500, self._study_tick_loop)
             if self.client.is_connected:
                 self.root.after(300, self.sync_current_month)
             self.root.after(300_000, self._auto_sync_loop)
@@ -711,11 +728,22 @@ class CalendarWidgetApp:
                 pass
 
         scr_w = self.root.winfo_screenwidth()
-        default_w, default_h = self.S(520), self.S(460)
+        default_w, default_h = self.S(520), self.S(592)
         default_x = max(12, scr_w - default_w - self.S(24))
         default_y = self.S(18)
-        geom = self.data.get("geometry") or f"{default_w}x{default_h}+{default_x}+{default_y}"
-        self.root.geometry(geom)
+        geom = self.data.get("geometry")
+        if geom and not self.data.get("study_dock_migrated") and sw is not None:
+            try:
+                wh, xy = geom.split("+", 1)
+                gw, gh = (int(v) for v in wh.split("x", 1))
+                geom = f"{gw}x{gh + self.S(132)}+{xy}"
+                self.data["geometry"] = geom
+                self.data["study_dock_migrated"] = True
+            except Exception:
+                pass
+        elif not geom:
+            self.data["study_dock_migrated"] = True
+        self.root.geometry(geom or f"{default_w}x{default_h}+{default_x}+{default_y}")
 
     # --------------------------------------------------------------------------
     # Windows 11 데스크탑 고정 & 툴윈도우 Z-order 제어
@@ -935,9 +963,12 @@ class CalendarWidgetApp:
             w.bind("<B1-Motion>", self._on_drag)
             w.bind("<ButtonRelease-1>", self._end_drag)
 
+        # 하단 통합 스터디 타이머 도킹 바 (단일 창이므로 Z-order 깜빡임 없음)
+        self._build_study_dock()
+
         # 메인 본문 (캔버스 + 선택적 일일 일정 서랍)
         self.body = tk.Frame(self.root, bg=BG_OUTER)
-        self.body.pack(fill="both", expand=True, padx=self.S(10), pady=(0, self.S(10)))
+        self.body.pack(fill="both", expand=True, padx=self.S(10), pady=(0, self.S(6)))
 
         self.canvas = tk.Canvas(self.body, bg=BG_OUTER, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -964,6 +995,168 @@ class CalendarWidgetApp:
         lbl.bind("<Enter>", lambda e: lbl.config(fg=TEXT_MAIN))
         lbl.bind("<Leave>", lambda e: lbl.config(fg=TEXT_SUB))
         return lbl
+
+    # --------------------------------------------------------------------------
+    # 하단 통합 스터디 타이머 도킹 바
+    # --------------------------------------------------------------------------
+    def _build_study_dock(self) -> None:
+        self.study_dock = tk.Frame(
+            self.root, bg="#111113", height=self.S(124),
+            highlightbackground=GRID_BORDER, highlightthickness=1,
+        )
+        self.study_dock.pack(side="bottom", fill="x", padx=self.S(10), pady=(0, self.S(10)))
+        self.study_dock.pack_propagate(False)
+        if sw is None or st is None:
+            return
+
+        self.sw_emblem_cv = tk.Canvas(
+            self.study_dock, width=self.S(86), height=self.S(116),
+            bg="#141416", highlightthickness=0, cursor="fleur",
+        )
+        self.sw_emblem_cv.pack(side="left", fill="y", padx=(self.S(4), self.S(8)), pady=self.S(4))
+
+        right = tk.Frame(self.study_dock, bg="#111113")
+        right.pack(side="left", fill="both", expand=True, padx=(0, self.S(10)), pady=self.S(8))
+
+        top_r = tk.Frame(right, bg="#111113")
+        top_r.pack(fill="x")
+        self.sw_tier_lbl = tk.Label(top_r, text="Rookie IV", font=(FONT_NAME, 10, "bold"), bg="#111113", fg=TEXT_MAIN, cursor="fleur")
+        self.sw_tier_lbl.pack(side="left")
+        self.sw_rp_lbl = tk.Label(top_r, text="0 RP", font=("Consolas", 9), bg="#111113", fg=TEXT_SUB, cursor="fleur")
+        self.sw_rp_lbl.pack(side="left", padx=(self.S(8), 0))
+
+        self.sw_bar_bg = tk.Canvas(right, height=self.S(4), bg=BG_BTN, highlightthickness=0)
+        self.sw_bar_bg.pack(fill="x", pady=(self.S(3), self.S(4)))
+
+        mid_r = tk.Frame(right, bg="#111113")
+        mid_r.pack(fill="x", pady=(0, self.S(6)))
+        self.sw_timer_lbl = tk.Label(mid_r, text="00:00:00", font=("Consolas", 19, "bold"), bg="#111113", fg=TEXT_MAIN, cursor="fleur")
+        self.sw_timer_lbl.pack(side="left")
+        self.sw_sub_lbl = tk.Label(mid_r, text="", font=(FONT_NAME, 8, "bold"), bg="#111113", fg=TEXT_SUB, anchor="e", cursor="fleur")
+        self.sw_sub_lbl.pack(side="right", pady=(self.S(4), 0))
+
+        btn_r = tk.Frame(right, bg="#111113")
+        btn_r.pack(fill="x", side="bottom")
+        self.sw_toggle_btn = tk.Button(
+            btn_r, text="▶ 시작", font=(FONT_NAME, 9, "bold"),
+            bg=TEXT_MAIN, fg=BG_OUTER, activebackground="#D4D4D8", activeforeground=BG_OUTER,
+            relief="flat", pady=self.S(3), cursor="hand2", command=self._on_study_toggle,
+        )
+        self.sw_toggle_btn.pack(side="left", fill="x", expand=True, padx=(0, self.S(6)))
+        self.sw_open_btn = tk.Button(
+            btn_r, text="본체 열기", font=(FONT_NAME, 9, "bold"),
+            bg=BG_BTN, fg=TEXT_MAIN, activebackground=BG_BTN_HOVER, activeforeground=TEXT_MAIN,
+            relief="flat", padx=self.S(12), pady=self.S(3), cursor="hand2", command=self._on_study_open,
+        )
+        self.sw_open_btn.pack(side="right")
+
+        for w in (self.study_dock, self.sw_emblem_cv, top_r, self.sw_tier_lbl, self.sw_rp_lbl, mid_r, self.sw_timer_lbl, self.sw_sub_lbl):
+            w.bind("<ButtonPress-1>", self._start_drag)
+            w.bind("<B1-Motion>", self._on_drag)
+            w.bind("<ButtonRelease-1>", self._end_drag)
+
+    def _study_tick_loop(self) -> None:
+        try:
+            if not self.root.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        self._refresh_study_dock()
+        self.root.after(1000, self._study_tick_loop)
+
+    def _refresh_study_dock(self) -> None:
+        if sw is None or st is None or not hasattr(self, "sw_emblem_cv"):
+            return
+        snap = sw.compute_tracker_snapshot(
+            data_file=self._study_data_file,
+            tracker_alive=bool(sw.is_tracker_running()),
+        )
+        rk, acc, running = snap["rk"], snap["rk"]["accent_color"], snap["is_running"]
+        key = (rk["full_name"], rk["base_color"], acc, snap["rank_label"])
+        if self._study_last_emblem_key != key:
+            self._study_last_emblem_key = key
+            c = self.sw_emblem_cv
+            c.delete("all")
+            w, h = self.S(86), self.S(116)
+            cx, cy = w * 0.5, h * 0.42
+            for i in range(5, 0, -1):
+                r = self.S(10 + i * 6)
+                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=st._mix("#141416", rk["dark_color"], (6 - i) / 6.0), outline="")
+            st.StudyTrackerApp._draw_codm_rank_emblem(self, c, cx, cy, rk, 0.44 * self.dpi_scale)
+            py = h - self.S(14)
+            c.create_rectangle(self.S(8), py - self.S(8), w - self.S(8), py + self.S(8), fill=BG_OUTER, outline=st._mix(GRID_BORDER, acc, 0.35), width=1)
+            c.create_text(cx, py, text=snap["rank_label"], font=(FONT_NAME, 8, "bold"), fill=acc)
+
+        self.sw_tier_lbl.config(text=rk["full_name"], fg=acc)
+        self.sw_rp_lbl.config(text=f"{snap['rp']:,} RP")
+
+        self.sw_bar_bg.delete("all")
+        bw, bh = max(self.S(180), self.sw_bar_bg.winfo_width()), self.S(4)
+        ratio = min(1.0, max(0.0, snap["cur_in"] / float(snap["step_span"])))
+        if ratio > 0:
+            self.sw_bar_bg.create_rectangle(0, 0, int(bw * ratio), bh, fill=acc, outline="")
+
+        green_run = "#22C55E"
+        self.sw_timer_lbl.config(text=st.format_hms(snap["today_sec"]), fg=green_run if running else TEXT_MAIN)
+        if time.time() < self._study_hint_until and self._study_hint_text:
+            self.sw_sub_lbl.config(text=self._study_hint_text, fg="#F59E0B")
+        elif snap["battle"]:
+            b, my_min = snap["battle"], snap["today_sec"] // 60
+            gap = my_min - int(b.get("rv_min", 0))
+            if my_min >= int(b.get("target_min", 10**9)):
+                self.sw_sub_lbl.config(text="⚔ 승리! 본체에서 수령", fg=green_run)
+            else:
+                sign = "+" if gap >= 0 else "-"
+                self.sw_sub_lbl.config(text=f"⚔ {b.get('rival', '상대')} {sign}{st.format_mins_hm(abs(gap))}", fg=green_run if gap >= 0 else "#F87171")
+        else:
+            self.sw_sub_lbl.config(text="", fg=TEXT_SUB)
+
+        if running:
+            self.sw_toggle_btn.config(text="⏸ 정지", bg="#27272A", fg=green_run, activebackground="#3F3F46", activeforeground=green_run)
+        else:
+            self.sw_toggle_btn.config(text="▶ 시작", bg=TEXT_MAIN, fg=BG_OUTER, activebackground="#D4D4D8", activeforeground=BG_OUTER)
+
+    def _on_study_toggle(self) -> None:
+        if sw is None:
+            return
+        if sw.is_tracker_running() and sys.platform == "win32":
+            evt = ctypes.windll.kernel32.OpenEventW(0x0002, False, "AntigravityStudyTrackerToggleEvent")
+            if evt:
+                ctypes.windll.kernel32.SetEvent(evt)
+                ctypes.windll.kernel32.CloseHandle(evt)
+                self._study_hint_text = "전환 중..."
+                self._study_hint_until = time.time() + 1.5
+                self._refresh_study_dock()
+                self.root.after(280, self._refresh_study_dock)
+                return
+        if os.path.exists(sw.TRACKER_SCRIPT):
+            import subprocess
+            subprocess.Popen([sw._pythonw_executable(), sw.TRACKER_SCRIPT, "--minimized", "--autostart"], cwd=sw.ROOT_DIR)
+            self._study_hint_text = "본체 시작 중..."
+            self._study_hint_until = time.time() + 2.5
+            self._refresh_study_dock()
+            self.root.after(600, self._refresh_study_dock)
+
+    def _on_study_open(self) -> None:
+        if sw is None:
+            return
+        if sw.is_tracker_running() and sys.platform == "win32":
+            k32, u32 = ctypes.windll.kernel32, ctypes.windll.user32
+            evt = k32.OpenEventW(0x0002, False, "AntigravityStudyTrackerRaiseEvent")
+            if evt:
+                k32.SetEvent(evt)
+                k32.CloseHandle(evt)
+            hwnd = u32.FindWindowW(None, "Study Tracker")
+            if hwnd:
+                try:
+                    u32.ShowWindow(hwnd, 9)
+                    u32.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+            return
+        if os.path.exists(sw.TRACKER_SCRIPT):
+            import subprocess
+            subprocess.Popen([sw._pythonw_executable(), sw.TRACKER_SCRIPT], cwd=sw.ROOT_DIR)
 
     # --------------------------------------------------------------------------
     # 드래그 / 리사이즈 / 우클릭 메뉴
