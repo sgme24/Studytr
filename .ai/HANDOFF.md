@@ -108,3 +108,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Integrated the Study Status Widget (tier emblem, LP bar, live timer, battle status, start/stop & open tracker buttons) directly into the bottom dock of `calendar/calendar_widget.py` so both run in a single window with zero Z-order flicker.
 - Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
 - Not verified / next: Verified with `test_calendar_widget.py` and `test_study_widget.py`; user should close the standalone study widget and relaunch `calendar/캘린더 위젯.lnk`.
+
+## 2026-12-04 11:57 - Antigravity
+- Done: Added missing self.anim_tick = 0 to CalendarWidgetApp.__init__ so Master/GM/Legendary emblems render without AttributeError.
+- Files: calendar/calendar_widget.py, .ai/HANDOFF.md
+- Not verified / next: Verified live launch with user Grandmaster data; merged to main.

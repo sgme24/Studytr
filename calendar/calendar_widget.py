@@ -689,6 +689,7 @@ class CalendarWidgetApp:
         self._cell_hits: list[tuple[float, float, float, float, str]] = []
         self._grip_box: tuple[float, float, float, float] | None = None
         self._study_data_file = os.path.join(ROOT_DIR, "study_data.json") if not self.headless else os.path.join(os.path.dirname(DATA_FILE), "_test_study_data.json")
+        self.anim_tick = 0
         self._study_last_emblem_key = None
         self._study_hint_text = ""
         self._study_hint_until = 0.0
