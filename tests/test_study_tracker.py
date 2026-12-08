@@ -71,6 +71,18 @@ class TestPastQuestRP(Base):
         self.assertTrue(app.goal_btn.cget("text").startswith("🎯 주간"))
 
 
+class TestResyncOneDay(Base):
+    def test_resync_does_not_repenalize_other_days(self):
+        absent = {"study_mins": 0, "goal_mins": 60, "delta_rp": -60}
+        app = self.boot({"season_seconds": 7000 * 60, "rp_bonus": -60,
+                         "settled_dates": {D(5): dict(absent), D(3): {"study_mins": 0, "goal_mins": 60, "delta_rp": 0}},
+                         "records": {D(3): rec(0), D(0): rec(60)}})
+        app.data["settled_dates"][D(5)] = dict(absent)
+        app.add_study_seconds(D(3), 120 * 60)
+        app._resync_settled_date(D(3))
+        self.assertEqual(app.data["settled_dates"][D(5)]["delta_rp"], -60)
+
+
 class TestStreakFreeze(Base):
     def test_bridges_missed_yesterday_once(self):
         app = self.boot({"season_start_date": D(3), "records": {D(3): rec(3600), D(2): rec(3600), D(0): rec(3600)}})
