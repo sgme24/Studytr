@@ -113,3 +113,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Added missing self.anim_tick = 0 to CalendarWidgetApp.__init__ so Master/GM/Legendary emblems render without AttributeError.
 - Files: calendar/calendar_widget.py, .ai/HANDOFF.md
 - Not verified / next: Verified live launch with user Grandmaster data; merged to main.
+
+## 2026-12-08 15:12 - Antigravity
+- Done: Fixed `_resync_settled_date()` in `study_tracker.py` so editing/syncing one day no longer triggers `_reconcile_all_settlements()` (which retroactively bumped 17 past absent days from -60 to -100 RP once user reached 5400+ RP).
+- Files: `study_tracker.py`, `.ai/HANDOFF.md`
+- Not verified / next: Run `test_study_tracker.py`, restore user's 680 RP in `study_data.json`, and sync Gist.

@@ -1108,13 +1108,22 @@ class StudyTrackerApp:
         self.data["total_exp"] = self.get_season_minutes()
 
     def _resync_settled_date(self, date_str: str) -> int:
+        """지정 날짜 1일치 정산만 재계산(과거 타 날짜의 감점을 현재 티어 기준으로 소급 깎지 않음)."""
         settled = self.data.get("settled_dates", {})
         entry = settled.get(date_str)
         if not isinstance(entry, dict) or entry.get("note") == "초기 면제":
             return 0
-        old_bonus = int(self.data.get("rp_bonus", 0))
-        self._reconcile_all_settlements()
-        return int(self.data.get("rp_bonus", 0)) - old_bonus
+        actual_m = self.get_day_seconds(date_str) // 60
+        goal_m = min(210, max(30, int(entry.get("goal_mins", self.get_daily_goal_mins()))))
+        old_d = int(entry.get("delta_rp", 0))
+        base_rp = self.get_season_minutes() - old_d
+        new_d = self.calc_daily_settlement_rp(actual_m, goal_m, base_rp)
+        diff = new_d - old_d
+        settled[date_str] = {"study_mins": actual_m, "goal_mins": goal_m, "delta_rp": new_d}
+        if diff:
+            self.data["rp_bonus"] = int(self.data.get("rp_bonus", 0)) + diff
+            self.data["total_exp"] = self.get_season_minutes()
+        return diff
 
     def check_and_run_midnight_settlements(self, notify: bool = True):
         """자정(00:00)이 지난 미정산 날짜들의 일일 기준 달성 여부 및 1:1 라이벌 배틀 결과를 자동 정산"""
