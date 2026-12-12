@@ -38,3 +38,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Implemented .ai/plan-sync-20261212.md (PC by Claude, PWA/calendar by Antigravity, Codex review: no bugs); phone 3h prompt also checks while visible; tests isolated from real sync config.
 - Files: `study_tracker.py`, `cloud_sync.py`, `docs/index.html`, `calendar/calendar_widget.py`, `tests/`, `.gitignore`
 - Not verified / next: Not pushed (PWA goes live only after push); apps need restart; no real phone/Gist round-trip or visual check done.
+
+## 2026-12-12 20:00 - Claude Code
+- Done: Calendar widget split into 일정 / 시간 tabs (time tab: per-day study time heatmap and month total); pushed main.
+- Files: `calendar/calendar_widget.py`, `tests/test_calendar_widget.py`
+- Not verified / next: No visual check; widget and tracker need restart; verify PWA on phone after Pages deploy.

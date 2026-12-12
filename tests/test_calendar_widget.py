@@ -274,10 +274,13 @@ class TestCalendarAppHeadless(unittest.TestCase):
         app.view_year, app.view_month = 2026, 11
         app.selected_date = "2026-11-25"
         app.render_calendar()
+        self.assertFalse(app.canvas.find_withtag("study_time"))  # 일정 탭에는 시간 없음
+        app.set_tab("time")
+        self.assertFalse(app._pill_hits)  # 시간 탭에는 일정 없음
 
         ids_25 = app.canvas.find_withtag("study_2026-11-25")
         self.assertEqual(len(ids_25), 1)
-        self.assertIn(app.canvas.itemcget(ids_25[0], "text"), ("2h30m", "2h"))
+        self.assertEqual(app.canvas.itemcget(ids_25[0], "text"), "2h30m")
         ids_26 = app.canvas.find_withtag("study_2026-11-26")
         self.assertEqual(len(ids_26), 1)
         self.assertEqual(app.canvas.itemcget(ids_26[0], "text"), "45m")

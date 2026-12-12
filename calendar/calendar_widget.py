@@ -945,6 +945,16 @@ class CalendarWidgetApp:
         self.today_btn.bind("<Enter>", lambda e: self.today_btn.config(bg=BG_BTN))
         self.today_btn.bind("<Leave>", lambda e: self.today_btn.config(bg=BG_OUTER))
 
+        # 탭: 일정 달력 / 공부시간 달력
+        self.tab = "events"
+        self.tab_btns = {}
+        for key, text in (("events", "일정"), ("time", "시간")):
+            b = tk.Label(self.header, text=text, font=(FONT_NAME, 8, "bold"), padx=self.S(8), pady=self.S(2), cursor="hand2")
+            b.pack(side="left", padx=(self.S(8) if key == "events" else 0, 0))
+            b.bind("<Button-1>", lambda e, k=key: self.set_tab(k))
+            self.tab_btns[key] = b
+        self._paint_tabs()
+
         # 우측 아이콘 그룹: + (흰 원형), », ⚙, 🔍, 동기화 상태점
         self.add_fab = tk.Canvas(
             self.header, width=self.S(24), height=self.S(24),
@@ -1001,6 +1011,16 @@ class CalendarWidgetApp:
             self.body, bg=BG_PANEL, width=self.S(185),
             highlightbackground=GRID_BORDER, highlightthickness=1,
         )
+
+    def _paint_tabs(self) -> None:
+        for key, b in self.tab_btns.items():
+            on = key == self.tab
+            b.config(bg=TEXT_MAIN if on else BG_BTN, fg=BG_OUTER if on else TEXT_SUB)
+
+    def set_tab(self, tab: str) -> None:
+        self.tab = tab
+        self._paint_tabs()
+        self.render_calendar()
 
     def _make_icon_btn(self, parent, text: str, cmd, size: int = 11) -> tk.Label:
         lbl = tk.Label(
@@ -1301,6 +1321,8 @@ class CalendarWidgetApp:
         self.canvas.config(cursor="")
 
     def _on_canvas_double_click(self, event) -> None:
+        if self.tab == "time":
+            return  # 시간 탭에서는 일정 추가 안 함
         for x1, y1, x2, y2, _ in self._pill_hits:
             if x1 <= event.x <= x2 and y1 <= event.y <= y2:
                 return
@@ -1458,8 +1480,13 @@ class CalendarWidgetApp:
         row_h = (y1 - (y0 + dow_h)) / nrows
 
         today_str = datetime.date.today().isoformat()
-        events = self.get_visible_events()
-        study_records = self._read_study_records()
+        time_tab = self.tab == "time"
+        events = [] if time_tab else self.get_visible_events()
+        study_records = self._read_study_records() if time_tab else {}
+        if time_tab:
+            prefix = f"{self.view_year}-{self.view_month:02d}-"
+            total = sum(v for k, v in study_records.items() if k.startswith(prefix))
+            self.month_lbl.config(text=f"{self.view_month}월 · {total // 3600}h {total % 3600 // 60:02d}m")
 
         # 외곽 둥근 테두리 배경
         self._draw_rounded_rect(c, x0, y0, x1, y1, self.S(8), fill=BG_CELL, outline=GRID_BORDER, width=1)
@@ -1496,6 +1523,12 @@ class CalendarWidgetApp:
 
                 self._cell_hits.append((cx0, ry0, cx1, ry1, d_str))
 
+                # 시간 탭: 공부량이 많을수록 진한 초록
+                study_sec = study_records.get(d_str, 0)
+                if in_month and study_sec >= 60:
+                    heat = ("#0F2A1F", "#14432F", "#1B5E40", "#23825A")[min(3, study_sec // (3 * 3600))]
+                    c.create_rectangle(cx0 + 1, ry0 + 1, cx1 - 1, ry1 - 1, fill=heat, outline="")
+
                 # 그리드 선
                 if col > 0:
                     c.create_line(cx0, y0, cx0, y1, fill=GRID_LINE, width=1)
@@ -1508,9 +1541,9 @@ class CalendarWidgetApp:
                 elif d_str == self.selected_date:
                     c.create_rectangle(cx0 + 1, ry0 + 1, cx1 - 1, ry1 - 1, outline=SEL_BORDER, width=1)
 
-                # 날짜 숫자 (+ 순공시간 뱃지)
-                study_txt = format_study_short(study_records.get(d_str, 0), compact=(col_w < self.S(60)))
-                num_x = cx0 + self.S(14) if study_txt else cx0 + col_w * 0.5
+                # 날짜 숫자
+                study_txt = format_study_short(study_sec)
+                num_x = cx0 + col_w * 0.5
                 num_y = ry0 + self.S(12)
                 if d_str == today_str:
                     rad = self.S(9)
@@ -1530,9 +1563,9 @@ class CalendarWidgetApp:
                 c.create_text(num_x, num_y, text=str(d_obj.day), font=num_font, fill=num_col)
                 if study_txt:
                     c.create_text(
-                        cx1 - self.S(4), num_y, text=study_txt, anchor="e",
-                        font=("Consolas", 7, "bold"),
-                        fill="#34D399" if in_month else "#2A6F56",
+                        cx0 + col_w * 0.5, (ry0 + ry1) * 0.5 + self.S(6), text=study_txt,
+                        font=("Consolas", 10 if col_w >= self.S(60) else 8, "bold"),
+                        fill="#ECFDF5" if in_month else "#2A6F56",
                         tags=("study_time", f"study_{d_str}"),
                     )
 
