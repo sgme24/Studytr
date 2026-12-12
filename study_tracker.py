@@ -159,6 +159,35 @@ def get_legendary_gradient_bundle(leg_lv: int, anim_tick: int) -> dict:
     }
 
 
+class ReusingCanvas(tk.Canvas):
+    """delete("all") 후 다시 그릴 때 도형을 재사용한다.
+    Tk 9.0은 지운 도형의 메모리를 다 돌려주지 않아, 30FPS로 새로 만들면 시간당 1GB씩 는다."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pool, self._used = {}, {}
+
+    def delete(self, *tags):
+        if tags != ("all",):  # 일부 삭제는 풀이 깨지므로 지원하지 않는다
+            raise ValueError("ReusingCanvas supports only delete('all')")
+        self.itemconfigure("all", state="hidden")
+        self._used = {}
+
+    def _create(self, item_type, args, kw):
+        # 옵션 이름까지 같은 도형끼리만 재사용해야 이전 옵션이 남지 않는다
+        key = (item_type, tuple(sorted(kw)))
+        pool = self._pool.setdefault(key, [])
+        n = self._used.get(key, 0)
+        self._used[key] = n + 1
+        if n == len(pool):
+            pool.append(super()._create(item_type, args, kw))
+        else:
+            self.coords(pool[n], *args)
+            self.itemconfigure(pool[n], state="normal", **kw)
+            self.tag_raise(pool[n])  # 그리는 순서 = 쌓이는 순서
+        return pool[n]
+
+
 def get_rank_info(total_mins: int, anim_tick: int = 0, server_rank: int = None):
     mins = max(0, int(total_mins))
 
@@ -2328,7 +2357,7 @@ class StudyTrackerApp:
         canvas_container.pack(fill="both", expand=True, padx=self.S(16), pady=self.S(8))
         self.canvas_container = canvas_container
 
-        self.char_canvas = tk.Canvas(
+        self.char_canvas = ReusingCanvas(
             canvas_container,
             bg="#0C0C0C",
             highlightthickness=0,
