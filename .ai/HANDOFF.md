@@ -4,111 +4,6 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 
 ---
 
-## 2026-11-26 14:37 - Antigravity
-- Done: Fixed calendar widget rising above its own Settings/Event/Search `Toplevel` modals (`_open_modal_hwnds()`, `attributes("-topmost", True)` on modals, and placing `_hwnd` behind open modal HWNDs in `_apply_pin_mode()`).
-- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified modal Z-order programmatically; live user restart needed if an old `pythonw.exe` instance is running.
-
-## 2026-11-26 22:09 - Antigravity
-- Done: Removed the mandatory post-battle-start extra study requirement (`req_extra` / `지금부터 +n분 추가 공부`) from 1:1 rival battles in `study_tracker.py` so battle win targets use the rival's daily target (`rv_base_target_min`) directly even when started late at night.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified `py_compile` and headless `_get_active_battle_snapshot()` target calculation; interactive battle dialog click-through was not tested visually.
-
-## 2026-12-01 08:38 - Antigravity
-- Done: Added Windows single-instance mutex + window-raise event (`_acquire_single_instance`) and startup `.bak` backup (`study_data.json.bak`) in `study_tracker.py`, plus `.gitignore` update, to prevent duplicate instances from overwriting `study_data.json`.
-- Files: `study_tracker.py`, `.gitignore`, `.ai/HANDOFF.md`
-- Not verified / next: Verified `py_compile`, mutex duplicate rejection, and headless app init; live OneDrive version-history restore of user's `2026-12-01` morning session cannot be performed without user's Microsoft auth.
-
-## 2026-12-01 09:01 - Antigravity
-- Done: Hardened `_acquire_single_instance()` with `WinDLL("kernel32", use_last_error=True)`, `c_void_p` handle typing, `ctypes.get_last_error()`, and `FindWindowW(None, "Study Tracker")` check so pre-patch instances also block duplicates.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified `py_compile` and duplicate mutex rejection; user needs to close existing duplicate windows and relaunch once.
-
-## 2026-12-02 16:35 - Antigravity
-- Done: Removed `fg_cls in ("WorkerW", "Progman", "SHELLDLL_DefView")` topmost promotion in `_apply_pin_mode()` (`calendar/calendar_widget.py`) so clicking the secondary monitor's desktop no longer raises the calendar widget above open windows on the primary monitor; `Win+D` still keeps it visible via `lowest == 0`. Archived 10 older entries to `.ai/archive/HANDOFF-2026-11.md`.
-- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`, `.ai/archive/HANDOFF-2026-11.md`
-- Not verified / next: Multi-monitor live click behavior should be checked by user after relaunching the widget.
-
-## 2026-12-03 05:56 - Antigravity
-- Done: Updated `format_server_rank`, header/profile rank badges, leaderboard rows, and emblem rank plate in `study_tracker.py` so Master+ (`>= 3,000 RP`) displays exact server rank (`N위` / `N등` / `#N`) instead of percentage.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified `py_compile`, `format_server_rank()` assertions, and headless UI refresh; live GUI screenshot not checked.
-
-## 2026-12-03 06:40 - Antigravity
-- Done: Removed the subject dropdown button/menu (`subject_btn`, `subject_menu`, `_fill_subject_menu`) from the left panel in `study_tracker.py` while keeping underlying subject data helpers intact for stats/tests compatibility.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with `unittest discover -s tests` and headless app init.
-
-## 2026-12-03 14:33 - Antigravity
-- Done: Added GitHub Gist cloud sync (`cloud_sync.py`, `study_tracker.py` `☁ 동기화` button/modal + auto pull/push, `.gitignore` for `cloud_sync_config.json`) and mobile PWA (`docs/index.html`, `docs/manifest.json`, `docs/icon.svg`) with `tests/test_cloud_sync.py`.
-- Files: `cloud_sync.py`, `study_tracker.py`, `docs/index.html`, `docs/manifest.json`, `docs/icon.svg`, `tests/test_cloud_sync.py`, `.gitignore`, `.ai/HANDOFF.md`
-- Not verified / next: `unittest discover -s tests` passed; live GitHub Gist API roundtrip and GitHub Pages mobile browser rendering require user's GitHub repo/PAT setup.
-
-## 2026-12-03 15:01 - Antigravity
-- Done: Added SVG tier emblem badge, LP/RP bar, and tier color card to mobile PWA (`docs/index.html`) and included `tier_idx`, `leg_lv`, `cur_lp`, `base_color` in `study_tracker.py`'s `_build_cloud_summary()`.
-- Files: `docs/index.html`, `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with `unittest discover -s tests`; needs push to GitHub `Studytr` (`main`) for live GitHub Pages update.
-
-## 2026-12-03 15:13 - Antigravity
-- Done: Removed the daily goal progress bar from `docs/index.html` and added a monthly heatmap calendar plus today/selected-date time-edit modal with Gist push.
-- Files: `docs/index.html`, `.ai/HANDOFF.md`
-- Not verified / next: Needs GitHub `Studytr` push and live mobile check.
-
-## 2026-12-03 15:20 - Antigravity
-- Done: Added live mobile RP/rank/tier recalculation (`synced_total_sec`, `n_pop`, `s_eff`) and mobile 1:1 battle victory claim (`claimed_battles` synced back to PC `_apply_remote_sync`) in `docs/index.html` and `study_tracker.py`.
-- Files: `docs/index.html`, `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Run `unittest discover -s tests` and push to `Studytr` (`main`).
-
-## 2026-12-03 16:28 - Antigravity
-- Done: Removed `목표 N%` subtitle text from `study_widget/study_widget.py` (keeping battle gap and hint messages intact).
-- Files: `study_widget/study_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with `unittest discover -s tests`; user needs to restart the desktop study widget to see the updated UI.
-
-## 2026-12-03 19:53 - Antigravity
-- Done: Moved `sub_lbl` (battle gap / hint) to its own row below `timer_lbl` in `study_widget/study_widget.py` so long rival names no longer overlap or get clipped by the timer.
-- Files: `study_widget/study_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with `test_study_widget.py`; user needs to restart the desktop study widget.
-
-## 2026-12-03 21:50 - Antigravity
-- Done: Excluded sibling widgets (`Desktop Calendar`, `Study Status Widget`) in `_find_lowest_normal_window()` of both `study_widget/study_widget.py` and `calendar/calendar_widget.py` to stop 600ms Z-order ping-pong border flicker, and cached `root.configure(bg=...)` in `study_widget.py`.
-- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Run `unittest discover -s tests`; user needs to restart both widgets to apply.
-
-## 2026-12-03 22:09 - Antigravity
-- Done: Removed `이름 변경` / `이름변경` buttons in `study_tracker.py` (click name label directly to rename) and shortened left-panel LP bar/tier line, leaderboard summary, pinned battle text, and rival row status labels to prevent text clipping at default 940x600 window size.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Run `unittest discover -s tests`.
-
-## 2026-12-03 22:15 - Antigravity
-- Done: Compacted leaderboard top summary, percentage column (`0.01%` without `상위`), right-side RP/gap text, and moved studying/awake indicator to a compact dot/icon before rival names in `study_tracker.py` so nothing clips at 940x600.
-- Files: `study_tracker.py`, `.ai/HANDOFF.md`
-- Not verified / next: Run `unittest discover -s tests`.
-
-## 2026-12-03 06:15 - Antigravity
-- Done: Built standalone Windows 11 desktop Study Status Widget (`study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`) rendering live CODM tier emblem/RP/server rank, 1s live stopwatch + subject, remote `▶ 시작 / ⏸ 정지` (`AntigravityStudyTrackerToggleEvent` + `--minimized --autostart`), and `본체 열기` without ever writing to `study_data.json`. Added `_write_live_status()` sidecar (`study_data.json.status`) and toggle event hook in `study_tracker.py`, plus 4 unit tests in `tests/test_study_widget.py` (25/25 passing).
-- Files: `study_tracker.py`, `study_widget/study_widget.py`, `study_widget/스터디위젯_실행.bat`, `tests/test_study_widget.py`, `.gitignore`, `.ai/HANDOFF.md`
-- Not verified / next: User should restart any already-open `Study Tracker` instance once to activate `AntigravityStudyTrackerToggleEvent` and `study_data.json.status` live updates; interactive desktop rendering not visually inspected from agent shell.
-
-## 2026-12-03 06:23 - Antigravity
-- Done: Handled Google OAuth 7-day testing refresh-token expiry (`invalid_grant`) in `calendar/calendar_widget.py` by clearing the expired token file (preserving cached events), surfacing a clear re-login + "앱 게시" message, and auto-opening Settings on manual sync failure. Aligned `study_widget/study_widget.py` default position directly beneath `calendar_data.json`'s geometry so it doesn't overlap resized calendars.
-- Files: `calendar/calendar_widget.py`, `study_widget/study_widget.py`, `tests/test_calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: User needs to re-authenticate Google Calendar once (and optionally click "앱 게시" in Google Cloud Console Audience page to remove 7-day expiry) and launch `study_widget/스터디 위젯.lnk`.
-
-## 2026-12-04 06:56 - Antigravity
-- Done: Updated `_apply_pin_mode()` in both `study_widget/study_widget.py` and `calendar/calendar_widget.py` to skip sibling widget HWNDs when checking `GW_HWNDNEXT` below `lowest`, stopping the 600ms Z-order tug-of-war flicker.
-- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with widget & calendar unit tests; user needs to restart both widgets.
-
-## 2026-12-04 11:44 - Antigravity
-- Done: Repaired git worktree paths after OneDrive->Desktop move and skipped redundant `SetWindowPos(..., HWND_TOPMOST)` when `WS_EX_TOPMOST` is already set (`lowest == 0` / startup grace / `is_own`) in `study_widget/study_widget.py` and `calendar/calendar_widget.py`.
-- Files: `study_widget/study_widget.py`, `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with widget & calendar unit tests; user should open IDE workspace at `C:\Users\tmdgu\Desktop\G` and restart both widgets.
-
-## 2026-12-04 11:53 - Antigravity
-- Done: Integrated the Study Status Widget (tier emblem, LP bar, live timer, battle status, start/stop & open tracker buttons) directly into the bottom dock of `calendar/calendar_widget.py` so both run in a single window with zero Z-order flicker.
-- Files: `calendar/calendar_widget.py`, `.ai/HANDOFF.md`
-- Not verified / next: Verified with `test_calendar_widget.py` and `test_study_widget.py`; user should close the standalone study widget and relaunch `calendar/캘린더 위젯.lnk`.
-
 ## 2026-12-04 11:57 - Antigravity
 - Done: Added missing self.anim_tick = 0 to CalendarWidgetApp.__init__ so Master/GM/Legendary emblems render without AttributeError.
 - Files: calendar/calendar_widget.py, .ai/HANDOFF.md
@@ -118,3 +13,18 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Fixed `_resync_settled_date()` in `study_tracker.py` so editing/syncing one day no longer triggers `_reconcile_all_settlements()` (which retroactively bumped 17 past absent days from -60 to -100 RP once user reached 5400+ RP).
 - Files: `study_tracker.py`, `.ai/HANDOFF.md`
 - Not verified / next: Run `test_study_tracker.py`, restore user's 680 RP in `study_data.json`, and sync Gist.
+
+## 2026-12-08 15:30 - Claude Code
+- Done: Followed up Antigravity's resync fix: full suite passes (31); added regression test (fails on pre-fix code with -100). Checked live study_data.json: all 17 absent days already back at -60, rp_bonus 2358 = battle 1465 + settled 783 + quest 110, so the 680 RP is restored.
+- Files: tests/test_study_tracker.py, .ai/HANDOFF.md
+- Not verified / next: Gist not pushed by agent; the app pushes local RP on its next sync (pull only merges study seconds + claimed battles).
+
+## 2026-12-10 - Claude Code
+- Done: User left timer running overnight; set live study_data.json 2026-12-10 to 7200s (was 45703), season_seconds -38503, and lowered the same day in the Gist so sync won't re-add it. Backup: study_data.before-overnight-fix-20261210.json.
+- Files: study_data.json (live, git-ignored), Gist records
+- Not verified / next: 2026-12-09 (10762s, already settled) left unchanged; today's rival battle is still active.
+
+## 2026-12-12 18:45 - Claude Code
+- Done: User retired the Roblox macro; removed it, the standalone study widget launcher/shortcut/config (merged into calendar), stale data copies and caches. Archived old handoff entries.
+- Files: `roblox_afk_macro.py`, `매크로_실행.bat`, `study_widget/스터디위젯_실행.bat`, `.ai/HANDOFF.md`, `.ai/archive/`
+- Not verified / next: Keep `study_widget/study_widget.py` (calendar imports it). Startup shortcuts still point at the old OneDrive path.
