@@ -43,3 +43,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Calendar widget split into 일정 / 시간 tabs (time tab: per-day study time heatmap and month total); pushed main.
 - Files: `calendar/calendar_widget.py`, `tests/test_calendar_widget.py`
 - Not verified / next: No visual check; widget and tracker need restart; verify PWA on phone after Pages deploy.
+
+## 2026-12-12 20:40 - Claude Code
+- Done: Automatic seasons (semester = 16 weeks from 3/2 or 9/1, shifted past weekend/3·1 substitute holiday; vacation until next start). Old season archived, records kept.
+- Files: `study_tracker.py`, `tests/test_seasons.py`, `tests/`
+- Not verified / next: Full `unittest discover` crashes in Tk teardown (also at 5e24a35); 42 tests pass per class in separate processes. Not pushed.

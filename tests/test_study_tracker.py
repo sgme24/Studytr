@@ -23,8 +23,11 @@ class Base(unittest.TestCase):
         self.errors = []
         st.messagebox.showerror = lambda *a, **k: self.errors.append(a)
         self.roots = []
+        self.real_window = st.season_window  # 실행 날짜에 따라 시즌이 넘어가지 않게 고정
+        st.season_window = lambda d: ("test", datetime.date.min, datetime.date(9999, 1, 1))
 
     def tearDown(self):
+        st.season_window = self.real_window
         for r in self.roots:
             r.destroy()
 

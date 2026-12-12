@@ -319,6 +319,34 @@ def intraday_progress_fraction(now_dt: datetime.datetime = None, style: str = "s
             return 0.06 + 0.94 * ((h - 6.0) / 18.0)
 
 
+SEMESTER_DAYS = 16 * 7
+
+
+def semester_start(year: int, month: int) -> datetime.date:
+    """개강일: 3/2 또는 9/1, 주말·삼일절 대체공휴일이면 다음날로."""
+    # shortcut: 임시공휴일은 모름. 생기면 여기에 날짜 추가
+    d = datetime.date(year, month, 2 if month == 3 else 1)
+    samil = datetime.date(year, 3, 1)
+    substitute = samil + datetime.timedelta(days=7 - samil.weekday()) if samil.weekday() >= 5 else None
+    while d.weekday() >= 5 or d == substitute:
+        d += datetime.timedelta(days=1)
+    return d
+
+
+def season_window(day: datetime.date):
+    """day가 속한 시즌의 (이름, 시작일, 마지막일). 학기 16주, 방학은 다음 개강 전날까지."""
+    for year, month in ((day.year, 9), (day.year, 3), (day.year - 1, 9)):
+        start = semester_start(year, month)
+        if day >= start:
+            break
+    end = start + datetime.timedelta(days=SEMESTER_DAYS - 1)
+    if day <= end:
+        return f"{year}-{1 if month == 3 else 2} 학기", start, end
+    nxt = semester_start(year, 9) if month == 3 else semester_start(year + 1, 3)
+    vacation = "여름방학" if month == 3 else "겨울방학"
+    return f"{year} {vacation}", end + datetime.timedelta(days=1), nxt - datetime.timedelta(days=1)
+
+
 def season_elapsed_days(start_date_str, now_dt: datetime.datetime = None) -> float:
     """시즌 시작일로부터 경과한 연속 일수(오늘 시간대 진행률 포함) 반환.
     - 1일차(당일 시작)에도 기본 0.45일치에서 시작해 자정 1.0일치까지 자연스럽게 증가
@@ -1180,8 +1208,13 @@ class StudyTrackerApp:
         except Exception:
             start_d = today_d
 
+        # 지난 시즌은 그 시즌 마지막 날까지만 정산하고 새 시즌으로 넘어간다
+        _, win_start, win_end = season_window(start_d)
+        season_over = season_window(today_d)[1] > win_start
+        settle_until = win_end + datetime.timedelta(days=1) if season_over else today_d
+
         total_delta_rp, settled_days_cnt, cur_d = 0, 0, start_d
-        while cur_d < today_d:
+        while cur_d < settle_until:
             ds = cur_d.strftime("%Y-%m-%d")
             if ds not in settled:
                 m_done = self.get_day_seconds(ds) // 60
@@ -1221,6 +1254,34 @@ class StudyTrackerApp:
                     self.trigger_celebration(f"자정 정산 완료: +{total_delta_rp} RP 획득!")
                 elif total_delta_rp < 0:
                     self.spawn_floating_text(f"자정 결석 감점: {total_delta_rp} RP", "#F87171")
+
+        if season_over:
+            name, new_start, _ = season_window(today_d)
+            self._start_new_season(new_start.isoformat(), win_end.isoformat(), season_window(start_d)[0])
+            self.save_data()
+            if notify and hasattr(self, "char_canvas"):
+                self.trigger_celebration(f"{name} 시즌 START")
+            self.check_and_run_midnight_settlements(notify=notify)
+
+    def _start_new_season(self, new_start: str, ended_at: str, ended_name: str):
+        """현재 시즌을 보관하고 점수·정산·배틀을 초기화한다. 달력 기록은 그대로 둔다."""
+        rk, _, _, total_mins = self.get_my_rank_info()
+        hist = self.data.setdefault("season_history", [])
+        hist.append({
+            "season": len(hist) + 1,
+            "name": ended_name,
+            "final_rank": rk["full_name"],
+            "final_min": total_mins,
+            "final_seconds": int(self.data.get("season_seconds", total_mins * 60)),
+            "started_at": self.data.get("season_start_date") or new_start,
+            "ended_at": ended_at,
+        })
+        for idx, item in enumerate(hist, start=1):
+            item["season"] = idx
+        self.data.update(season=len(hist) + 1, season_start_date=new_start, season_seconds=0, total_exp=0,
+                         rp_bonus=0, quest_rp=0, active_battle=None, battle_history=[], settled_dates={})
+        # 새 시즌 시작에 맞춰 경쟁 라이벌 풀도 초기 랭크 기준으로 재구성
+        self.ensure_rivals_initialized(force_reset=True)
 
     def settle_today_immediately(self, parent_win=None):
         """오늘 공부를 마쳤을 때 자정까지 기다리지 않고 오늘치 일일 RP 정산을 즉시 확정 (하루 1회)"""
@@ -3017,7 +3078,8 @@ class StudyTrackerApp:
             old_srv_rank, n_pop, _ = self.get_my_server_rank(old_mins)
 
             # 시즌 누적 초(season_seconds) 및 분(total_exp) 1:1 정직 반영 (1분 공부 = 1 min)
-            self.data["season_seconds"] = max(0, int(self.data.get("season_seconds", 0)) + actual_diff)
+            if date_str >= str(self.data.get("season_start_date") or "")[:10]:  # 지난 시즌 날짜는 제외
+                self.data["season_seconds"] = max(0, int(self.data.get("season_seconds", 0)) + actual_diff)
             self.data["total_exp"] = self.get_season_minutes()
             new_mins = self.get_season_minutes()
 
@@ -3188,37 +3250,14 @@ class StudyTrackerApp:
                 self.toggle_stopwatch()
 
             today_str = datetime.date.today().strftime("%Y-%m-%d")
-            started_at = self.data.get("season_start_date") or today_str
-            hist = self.data.setdefault("season_history", [])
-            hist.append({
-                "season": len(hist) + 1,
-                "final_rank": rk["full_name"],
-                "final_min": total_mins,
-                "final_seconds": int(self.data.get("season_seconds", total_mins * 60)),
-                "started_at": started_at,
-                "ended_at": today_str,
-            })
-            for idx, item in enumerate(hist, start=1):
-                item["season"] = idx
-
-            new_season_num = len(hist) + 1
-            self.data["season"] = new_season_num
-            self.data["season_start_date"] = today_str
-            self.data["season_seconds"] = 0
-            self.data["total_exp"] = 0
-            self.data["rp_bonus"] = 0
-            self.data["quest_rp"] = 0
-            self.data["active_battle"] = None
-            self.data["battle_history"] = []
-            self.data["settled_dates"] = {}
+            self._start_new_season(today_str, today_str, season_window(datetime.date.today())[0])
+            new_season_num = self.data["season"]
 
             if mode_var.get() == "full":
                 now_ms = int(time.time() * 1000)  # 지운 날짜가 동기화로 되살아나지 않게
                 self.data.setdefault("record_edits", {}).update({ds: now_ms for ds in self.data["records"]})
                 self.data["records"] = {}
 
-            # 새 시즌 시작에 맞춰 경쟁 라이벌 풀도 초기 랭크 기준으로 재구성
-            self.ensure_rivals_initialized(force_reset=True)
             self.save_data()
             self.refresh_all_ui()
             self.sync_cloud_async()
@@ -3299,7 +3338,7 @@ class StudyTrackerApp:
             title_rk = f"{rk['full_name']} ({cur_lp} LP)"
 
         self.char_name_lbl.configure(
-            text=f"S{cur_season} · {title_rk}",
+            text=f"{season_window(datetime.date.fromisoformat(self.current_date_str))[0]} · {title_rk}",
             fg=rk["accent_color"],
         )
         self.char_rank_badge_lbl.configure(
@@ -3874,7 +3913,7 @@ class StudyTrackerApp:
         self.data["season"] = cur_season
 
         self.history_summary_lbl.configure(
-            text=f"현재 Season {cur_season}   |   완료 시즌: {len(hist)}개"
+            text=f"현재 Season {cur_season} ({season_window(datetime.date.fromisoformat(self.current_date_str))[0]})   |   완료 시즌: {len(hist)}개"
         )
 
         for child in self.history_list_frame.winfo_children():

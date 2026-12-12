@@ -117,6 +117,9 @@ class TestStudyWidget(unittest.TestCase):
             self.assertIn("rv_min", json.load(f)["battle"])
 
     def test_tracker_toggle_updates_status_sidecar(self):
+        real_window = st.season_window  # 실행 날짜에 따라 시즌이 넘어가지 않게 고정
+        st.season_window = lambda d: ("test", datetime.date.min, datetime.date(9999, 1, 1))
+        self.addCleanup(setattr, st, "season_window", real_window)
         r = self._new_root()
         tracker = st.StudyTrackerApp(r)
         st_path = self.data_file + ".status"
