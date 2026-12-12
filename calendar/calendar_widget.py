@@ -184,6 +184,20 @@ def format_pill_label(ev: dict) -> str:
     return f"{t_str} {title}"
 
 
+def format_study_short(seconds: int, compact: bool = False) -> str:
+    sec = max(0, int(seconds))
+    if sec < 60:
+        return ""
+    h, m = sec // 3600, (sec % 3600) // 60
+    if compact and h > 0:
+        return f"{h}h"
+    if h > 0 and m > 0:
+        return f"{h}h{m:02d}m"
+    if h > 0:
+        return f"{h}h"
+    return f"{m}m"
+
+
 def google_event_to_norm(
     item: dict,
     calendar_id: str,
@@ -691,6 +705,7 @@ class CalendarWidgetApp:
         self._study_data_file = os.path.join(ROOT_DIR, "study_data.json") if not self.headless else os.path.join(os.path.dirname(DATA_FILE), "_test_study_data.json")
         self.anim_tick = 0
         self._study_last_emblem_key = None
+        self._study_last_cal_min = None
         self._study_hint_text = ""
         self._study_hint_until = 0.0
 
@@ -1117,6 +1132,48 @@ class CalendarWidgetApp:
         else:
             self.sw_toggle_btn.config(text="▶ 시작", bg=TEXT_MAIN, fg=BG_OUTER, activebackground="#D4D4D8", activeforeground=BG_OUTER)
 
+        cur_min = snap["today_sec"] // 60
+        if self._study_last_cal_min is not None and self._study_last_cal_min != cur_min:
+            self.render_calendar()
+            if self.agenda_open and self.selected_date == datetime.date.today().isoformat():
+                self._refresh_agenda_panel()
+        self._study_last_cal_min = cur_min
+
+    def _read_study_records(self) -> dict[str, int]:
+        """study_data.json에서 날짜별 순공 초를 읽기 전용으로 조회."""
+        out: dict[str, int] = {}
+        if not self._study_data_file or not os.path.exists(self._study_data_file):
+            return out
+        try:
+            with open(self._study_data_file, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception:
+            return out
+        if not isinstance(raw, dict):
+            return out
+        recs = raw.get("records")
+        if isinstance(recs, dict):
+            for ds, val in recs.items():
+                sec = val.get("seconds", 0) if isinstance(val, dict) else val
+                try:
+                    sec_i = int(sec)
+                except (TypeError, ValueError):
+                    continue
+                if sec_i > 0:
+                    out[str(ds)] = sec_i
+        if sw is not None:
+            try:
+                today_str = datetime.date.today().isoformat()
+                snap = sw.compute_tracker_snapshot(
+                    data_file=self._study_data_file,
+                    tracker_alive=bool(sw.is_tracker_running()) if not self.headless else False,
+                )
+                if snap.get("today_sec", 0) > out.get(today_str, 0):
+                    out[today_str] = int(snap["today_sec"])
+            except Exception:
+                pass
+        return out
+
     def _on_study_toggle(self) -> None:
         if sw is None:
             return
@@ -1402,6 +1459,7 @@ class CalendarWidgetApp:
 
         today_str = datetime.date.today().isoformat()
         events = self.get_visible_events()
+        study_records = self._read_study_records()
 
         # 외곽 둥근 테두리 배경
         self._draw_rounded_rect(c, x0, y0, x1, y1, self.S(8), fill=BG_CELL, outline=GRID_BORDER, width=1)
@@ -1450,8 +1508,9 @@ class CalendarWidgetApp:
                 elif d_str == self.selected_date:
                     c.create_rectangle(cx0 + 1, ry0 + 1, cx1 - 1, ry1 - 1, outline=SEL_BORDER, width=1)
 
-                # 날짜 숫자
-                num_x = cx0 + col_w * 0.5
+                # 날짜 숫자 (+ 순공시간 뱃지)
+                study_txt = format_study_short(study_records.get(d_str, 0), compact=(col_w < self.S(60)))
+                num_x = cx0 + self.S(14) if study_txt else cx0 + col_w * 0.5
                 num_y = ry0 + self.S(12)
                 if d_str == today_str:
                     rad = self.S(9)
@@ -1469,6 +1528,13 @@ class CalendarWidgetApp:
                         num_col = TEXT_MAIN
                     num_font = (FONT_NAME, 8)
                 c.create_text(num_x, num_y, text=str(d_obj.day), font=num_font, fill=num_col)
+                if study_txt:
+                    c.create_text(
+                        cx1 - self.S(4), num_y, text=study_txt, anchor="e",
+                        font=("Consolas", 7, "bold"),
+                        fill="#34D399" if in_month else "#2A6F56",
+                        tags=("study_time", f"study_{d_str}"),
+                    )
 
             # 일정 칩(pill) 및 연속 다일 바 그리기
             overflow_counts = {col: 0 for col in range(7)}
@@ -1552,6 +1618,14 @@ class CalendarWidgetApp:
         )
         add_btn.pack(side="right")
         add_btn.bind("<Button-1>", lambda e: self.open_event_dialog(None, self.selected_date))
+
+        study_sec = self._read_study_records().get(self.selected_date, 0)
+        study_txt = f"순공 {format_study_short(study_sec)}" if study_sec >= 60 else "순공 0m"
+        self.agenda_study_lbl = tk.Label(
+            self.agenda_panel, text=study_txt, font=(FONT_NAME, 8, "bold"),
+            bg=BG_PANEL, fg="#34D399" if study_sec >= 60 else TEXT_MUTED, anchor="w",
+        )
+        self.agenda_study_lbl.pack(fill="x", padx=self.S(10), pady=(0, self.S(6)))
 
         day_events = [
             ev for ev in self.get_visible_events()

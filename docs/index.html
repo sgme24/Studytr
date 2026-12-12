@@ -66,6 +66,21 @@
     .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
     .status-dot.ok { background: var(--green); }
     .status-dot.err { background: var(--red); }
+    .sync-err-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; background: #2A1215;
+      border: 1px solid #991B1B; color: #FCA5A5; font-size: 12px; font-weight: 700;
+    }
+    .sync-err-banner.show { display: flex; }
+    .dday-line {
+      margin-top: 10px; padding: 7px 10px; border-radius: 8px;
+      background: #1C1214; border: 1px solid #5B1E24; color: #FCA5A5;
+      font-size: 12px; font-weight: 700;
+    }
+    .goal-line {
+      text-align: center; font-size: 12px; font-weight: 600;
+      color: var(--sub); margin: -8px 0 14px;
+    }
     .tier-card {
       display: flex; align-items: center; gap: 14px; margin-top: 12px;
       padding: 12px; border-radius: 12px; background: #0C0C0E; border: 1px solid var(--border);
@@ -91,6 +106,10 @@
 </head>
 <body>
   <div class="app">
+    <div class="sync-err-banner" id="syncErrBanner" role="alert">
+      <span id="syncErrText">동기화 실패</span>
+      <button class="btn btn-sm" id="retrySyncBtn" style="background:#7F1D1D; color:#FEE2E2; flex-shrink:0;">재시도</button>
+    </div>
     <div class="card">
       <div class="row">
         <div>
@@ -113,6 +132,7 @@
           <div class="bar-bg" style="height:7px; margin-top:8px;"><div class="bar-fill" id="tierFill"></div></div>
         </div>
       </div>
+      <div class="dday-line" id="ddayLine" style="display:none;"></div>
     </div>
 
     <div class="card">
@@ -121,6 +141,7 @@
         <span class="sub" id="streakText">연속 0일</span>
       </div>
       <div class="timer" id="timerDisplay">00:00:00</div>
+      <div class="goal-line" id="goalLine" style="display:none;"></div>
       <div class="btn-row">
         <button class="btn btn-primary" id="toggleBtn" style="flex:1;">▶ 시작</button>
         <button class="btn" id="editTodayBtn" style="flex:0 0 auto; padding:14px 16px; font-size:14px; color:var(--sub);">시간 수정</button>
@@ -168,6 +189,17 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="longRunModal">
+    <div class="modal">
+      <div class="title" style="margin-bottom:8px;">⏱ 장시간 측정 확인</div>
+      <div class="sub" id="longRunDesc" style="margin-bottom:14px; line-height:1.5;"></div>
+      <div class="row">
+        <button class="btn btn-sm" id="stopLongRunBtn" style="flex:1; background:#7F1D1D; color:#FEE2E2;">정지 & 저장</button>
+        <button class="btn btn-sm" id="keepLongRunBtn" style="flex:1; background:var(--accent); color:#0A0A0A;">계속 유지</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="cfgModal">
     <div class="modal">
       <div class="title" style="margin-bottom:8px;">☁ GitHub Gist 동기화 설정</div>
@@ -187,6 +219,7 @@
     const GIST_FILE = "study_sync.json";
     const LS_CFG = "st_sync_cfg_v1";
     const LS_STATE = "st_local_state_v1";
+    const LONG_RUN_MS = 3 * 3600 * 1000;
 
     const $ = (id) => document.getElementById(id);
     const todayStr = () => {
@@ -200,9 +233,104 @@
     };
 
     let cfg = JSON.parse(localStorage.getItem(LS_CFG) || '{"token":"","gistId":""}');
-    let state = JSON.parse(localStorage.getItem(LS_STATE) || '{"records":{},"summary":{},"running":false,"startedAt":0,"runDate":"","mobileBonusRp":0,"claimedBattles":[]}');
+    let state = JSON.parse(localStorage.getItem(LS_STATE) || '{"records":{},"edits":{},"summary":{},"running":false,"startedAt":0,"sessionStartedAt":0,"longRunAckAt":0,"runDate":"","mobileBonusRp":0,"claimedBattles":[]}');
+    if (!state.records || typeof state.records !== "object") state.records = {};
+    if (!state.edits || typeof state.edits !== "object") state.edits = {};
     if (!Array.isArray(state.claimedBattles)) state.claimedBattles = [];
     if (typeof state.mobileBonusRp !== "number") state.mobileBonusRp = 0;
+    if (typeof state.sessionStartedAt !== "number") state.sessionStartedAt = state.running ? Number(state.startedAt || 0) : 0;
+    if (typeof state.longRunAckAt !== "number") state.longRunAckAt = 0;
+
+    let wakeLock = null;
+    let isSyncing = false;
+    let pendingSync = false;
+
+    function parseYMD(s) {
+      if (typeof s !== "string") return null;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    function formatDday(dday, todayYmd) {
+      if (!dday || typeof dday !== "object" || !dday.start) return "";
+      const t = parseYMD(todayYmd), s = parseYMD(dday.start), e = parseYMD(dday.end || dday.start);
+      if (!t || !s || !e || t > e) return "";
+      const title = String(dday.title || "목표").trim() || "목표";
+      if (t >= s) return `📝 ${title} · D-Day 화이팅!`;
+      const days = Math.round((s - t) / 86400000);
+      return `📝 ${title} D-${days}`;
+    }
+
+    function mergeRecordsAndEdits(localRecs, localEdits, remoteRecs, remoteEdits, liveCtx) {
+      const outRecs = {};
+      const outEdits = {};
+      let resetRunningAnchor = false;
+      const keys = new Set([
+        ...Object.keys(localRecs || {}),
+        ...Object.keys(localEdits || {}),
+        ...Object.keys(remoteRecs || {}),
+        ...Object.keys(remoteEdits || {}),
+      ]);
+      for (const k of keys) {
+        const lEdit = Number((localEdits && localEdits[k]) || 0);
+        const rEdit = Number((remoteEdits && remoteEdits[k]) || 0);
+        const isLiveToday = Boolean(liveCtx && liveCtx.running && liveCtx.today === k);
+        const lBase = Number((localRecs && localRecs[k]) || 0);
+        const lSec = isLiveToday ? Number(liveCtx.todaySec || 0) : lBase;
+        const rSec = Number((remoteRecs && remoteRecs[k]) || 0);
+
+        if (rEdit > lEdit) {
+          outRecs[k] = rSec;
+          outEdits[k] = rEdit;
+          if (isLiveToday) resetRunningAnchor = true;
+        } else if (lEdit > rEdit) {
+          outRecs[k] = isLiveToday ? lBase : lSec;
+          outEdits[k] = lEdit;
+        } else {
+          if (isLiveToday) {
+            if (rSec > lSec) {
+              outRecs[k] = rSec;
+              resetRunningAnchor = true;
+            } else {
+              outRecs[k] = lBase;
+            }
+          } else {
+            outRecs[k] = Math.max(lSec, rSec);
+          }
+          if (lEdit > 0) outEdits[k] = lEdit;
+        }
+      }
+      return { records: outRecs, edits: outEdits, resetRunningAnchor };
+    }
+
+    async function syncWakeLock() {
+      if (!("wakeLock" in navigator)) return;
+      try {
+        if (state.running && !document.hidden) {
+          if (!wakeLock) {
+            wakeLock = await navigator.wakeLock.request("screen");
+            wakeLock.addEventListener("release", () => { wakeLock = null; });
+          }
+        } else if (wakeLock) {
+          const wl = wakeLock;
+          wakeLock = null;
+          await wl.release();
+        }
+      } catch (_) {
+        wakeLock = null;
+      }
+    }
+
+    function checkLongRunPrompt() {
+      if (!state.running) return;
+      const baseStart = Number(state.sessionStartedAt || state.startedAt || 0);
+      const anchor = Math.max(baseStart, Number(state.longRunAckAt || 0));
+      if (!anchor || Date.now() - anchor < LONG_RUN_MS) return;
+      const totalSec = Math.max(0, Math.floor((Date.now() - baseStart) / 1000));
+      $("longRunDesc").textContent = `타이머가 ${fmtHMShort(totalSec)} 동안 계속 실행 중입니다. 계속 측정할까요, 정지할까요?`;
+      $("longRunModal").classList.add("open");
+    }
 
     // URL 해시(#gist=...&token=...) 자동 등록 후 주소창에서 즉시 제거
     if (location.hash.length > 1) {
@@ -319,6 +447,24 @@
         $("streakText").textContent = `연속 ${sum.streak || 0}일`;
         drawTierEmblem({ ...sum, tier: liveTier });
       }
+      const ddayTxt = formatDday(sum.dday, d);
+      $("ddayLine").style.display = ddayTxt ? "block" : "none";
+      if (ddayTxt) $("ddayLine").textContent = ddayTxt;
+
+      const goalMin = Number(sum.daily_goal_mins || 0);
+      if (goalMin > 0) {
+        const remMin = goalMin - mins;
+        $("goalLine").style.display = "block";
+        if (remMin > 0) {
+          $("goalLine").textContent = `오늘 목표(${fmtHMShort(goalMin * 60)})까지 ${fmtHMShort(remMin * 60)} 남음`;
+          $("goalLine").style.color = "var(--sub)";
+        } else {
+          $("goalLine").textContent = `✔ 오늘 목표 달성! (${fmtHMShort(goalMin * 60)})`;
+          $("goalLine").style.color = "var(--green)";
+        }
+      } else {
+        $("goalLine").style.display = "none";
+      }
       if (sum.active_battle && sum.active_battle.date === d) {
         const ab = sum.active_battle;
         const canWin = mins >= Number(ab.target_min);
@@ -414,49 +560,68 @@
     function setSyncUI(ok, msg) {
       $("syncDot").className = "status-dot " + (ok === true ? "ok" : ok === false ? "err" : "");
       $("syncMsg").textContent = msg;
+      $("syncMsg").style.color = ok === false ? "var(--red)" : "";
+      const banner = $("syncErrBanner");
+      if (ok === false) {
+        $("syncErrText").textContent = `⚠ 동기화 실패 (서버 미반영) · ${msg}`;
+        banner.classList.add("show");
+      } else if (ok === true) {
+        banner.classList.remove("show");
+      }
     }
 
-    async function syncWithGist(pushOnly = false) {
+    async function syncWithGist() {
       if (!cfg.token || !cfg.gistId) { setSyncUI(null, "설정 필요 (⚙)"); return; }
+      if (isSyncing) { pendingSync = true; return; }
+      isSyncing = true;
       setSyncUI(null, "동기화 중...");
       try {
         const headers = {
           "Accept": "application/vnd.github+json",
           "Authorization": `Bearer ${cfg.token}`,
         };
-        if (!pushOnly) {
-          const r = await fetch(`https://api.github.com/gists/${cfg.gistId}?_=${Date.now()}`, { headers });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const g = await r.json();
-          const content = g.files?.[GIST_FILE]?.content;
-          if (content) {
-            const remote = JSON.parse(content);
-            if (remote.records) {
-              for (const [k, v] of Object.entries(remote.records)) {
-                const lv = Number(state.records[k] || 0);
-                if (Number(v) > lv) state.records[k] = Number(v);
-              }
-            }
-            if (remote.summary) {
-              // PC가 이미 모바일 정산을 흡수했으면 중복 합산 방지
-              if (!remote.summary.active_battle && (!remote.claimed_battles || remote.claimed_battles.length === 0)) {
-                state.mobileBonusRp = 0;
-                state.claimedBattles = [];
-              }
-              state.summary = remote.summary;
-            }
-            saveState();
-            render();
-            renderCalendar();
+        const r = await fetch(`https://api.github.com/gists/${cfg.gistId}?_=${Date.now()}`, { headers });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const g = await r.json();
+        const content = g.files?.[GIST_FILE]?.content;
+        if (content) {
+          const remote = JSON.parse(content);
+          const d = todayStr();
+          const merged = mergeRecordsAndEdits(
+            state.records,
+            state.edits,
+            remote.records,
+            remote.edits,
+            { running: state.running && state.runDate === d, today: d, todaySec: currentDaySeconds() }
+          );
+          state.records = merged.records;
+          state.edits = merged.edits;
+          if (merged.resetRunningAnchor && state.running) {
+            state.startedAt = Date.now();
           }
+          if (remote.summary) {
+            // PC가 이미 모바일 정산을 흡수했으면 중복 합산 방지
+            if (!remote.summary.active_battle && (!remote.claimed_battles || remote.claimed_battles.length === 0)) {
+              state.mobileBonusRp = 0;
+              state.claimedBattles = [];
+            }
+            state.summary = remote.summary;
+            if (state.summary.active_battle && state.claimedBattles.some((cb) => cb.date === state.summary.active_battle.date)) {
+              state.summary.active_battle = null;
+            }
+          }
+          saveState();
+          render();
+          renderCalendar();
         }
-        // Push merged snapshot (include live running seconds on today's date)
+        // Pull succeeded: push merged snapshot (include live running seconds and edits)
         const d = todayStr();
         const mergedRecs = { ...state.records, [d]: currentDaySeconds() };
         const payload = {
           version: 1,
           updated_at: new Date().toISOString(),
           records: mergedRecs,
+          edits: { ...(state.edits || {}) },
           summary: state.summary || {},
           claimed_battles: state.claimedBattles || [],
         };
@@ -470,24 +635,36 @@
         setSyncUI(true, `동기화 완료 (${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")})`);
       } catch (e) {
         setSyncUI(false, `오류: ${e.message}`);
+      } finally {
+        isSyncing = false;
+        if (pendingSync) {
+          pendingSync = false;
+          syncWithGist();
+        }
       }
     }
 
     $("toggleBtn").onclick = () => {
       const d = todayStr();
       if (!state.running) {
+        const now = Date.now();
         state.running = true;
-        state.startedAt = Date.now();
+        state.startedAt = now;
+        state.sessionStartedAt = now;
+        state.longRunAckAt = 0;
         state.runDate = d;
       } else {
         state.records[d] = currentDaySeconds();
         state.running = false;
         state.startedAt = 0;
-        syncWithGist(true);
+        state.sessionStartedAt = 0;
+        state.longRunAckAt = 0;
+        syncWithGist();
       }
       saveState();
       render();
       renderCalendar();
+      syncWakeLock();
     };
 
     $("claimBattleBtn").onclick = () => {
@@ -512,7 +689,7 @@
       state.summary.active_battle = null;
       saveState();
       render();
-      syncWithGist(true);
+      syncWithGist();
     };
 
     $("editTodayBtn").onclick = () => openEditModal(todayStr());
@@ -525,14 +702,43 @@
       if (editTargetDate === todayStr() && state.running) {
         state.running = false;
         state.startedAt = 0;
+        state.sessionStartedAt = 0;
+        state.longRunAckAt = 0;
+        syncWakeLock();
       }
       state.records[editTargetDate] = newSec;
+      state.edits[editTargetDate] = Date.now();
       saveState();
       $("editModal").classList.remove("open");
       render();
       renderCalendar();
-      syncWithGist(true);
+      syncWithGist();
     };
+    $("keepLongRunBtn").onclick = () => {
+      state.longRunAckAt = Date.now();
+      saveState();
+      $("longRunModal").classList.remove("open");
+      render();
+      renderCalendar();
+      syncWakeLock();
+    };
+    $("stopLongRunBtn").onclick = () => {
+      const d = todayStr();
+      if (state.runDate === d) {
+        state.records[d] = currentDaySeconds();
+      }
+      state.running = false;
+      state.startedAt = 0;
+      state.sessionStartedAt = 0;
+      state.longRunAckAt = 0;
+      saveState();
+      $("longRunModal").classList.remove("open");
+      render();
+      renderCalendar();
+      syncWakeLock();
+      syncWithGist();
+    };
+    $("retrySyncBtn").onclick = () => syncWithGist();
     $("prevMonthBtn").onclick = () => {
       if (calMonth === 1) { calYear--; calMonth = 12; } else { calMonth--; }
       renderCalendar();
@@ -548,7 +754,7 @@
       renderCalendar();
     };
 
-    $("syncBtn").onclick = () => syncWithGist(false);
+    $("syncBtn").onclick = () => syncWithGist();
     $("cfgBtn").onclick = () => {
       $("inToken").value = cfg.token || "";
       $("inGist").value = cfg.gistId || "";
@@ -559,16 +765,26 @@
       cfg = { token: $("inToken").value.trim(), gistId: $("inGist").value.trim() };
       localStorage.setItem(LS_CFG, JSON.stringify(cfg));
       $("cfgModal").classList.remove("open");
-      syncWithGist(false);
+      syncWithGist();
     };
 
     setInterval(render, 500);
-    setInterval(() => { if (state.running) syncWithGist(true); }, 30000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+    setInterval(() => { if (state.running) syncWithGist(); }, 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        checkLongRunPrompt();
+        render();
+        syncWakeLock();
+      } else {
+        syncWakeLock();
+      }
+    });
 
+    checkLongRunPrompt();
     render();
     renderCalendar();
-    syncWithGist(false);
+    syncWakeLock();
+    syncWithGist();
   </script>
 </body>
 </html>
