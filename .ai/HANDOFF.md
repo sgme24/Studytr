@@ -28,3 +28,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: User retired the Roblox macro; removed it, the standalone study widget launcher/shortcut/config (merged into calendar), stale data copies and caches. Archived old handoff entries.
 - Files: `roblox_afk_macro.py`, `매크로_실행.bat`, `study_widget/스터디위젯_실행.bat`, `.ai/HANDOFF.md`, `.ai/archive/`
 - Not verified / next: Keep `study_widget/study_widget.py` (calendar imports it). Startup shortcuts still point at the old OneDrive path.
+
+## 2026-12-12 19:10 - Claude Code
+- Done: Read-only improvement review with Antigravity and Codex. Agreed top 3 (not implemented): sync must propagate lowered times; surface save/sync failures and pull before push; keep multiple backups.
+- Files: none (`.ai/HANDOFF.md` only)
+- Not verified / next: Awaiting user decision; sync issues found by code reading, not reproduced (`cloud_sync.py`, `study_tracker.py`, `docs/index.html`).
