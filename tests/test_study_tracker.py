@@ -19,6 +19,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         st.DATA_FILE = os.path.join(self.tmp, "d.json")
+        st.SYNC_CONFIG_FILE = os.path.join(self.tmp, "c.json")  # 실제 Gist 설정을 절대 읽지 않음
         self.errors = []
         st.messagebox.showerror = lambda *a, **k: self.errors.append(a)
         self.roots = []

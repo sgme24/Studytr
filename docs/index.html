@@ -768,7 +768,7 @@
       syncWithGist();
     };
 
-    setInterval(render, 500);
+    setInterval(() => { render(); if (!document.hidden) checkLongRunPrompt(); }, 500);
     setInterval(() => { if (state.running) syncWithGist(); }, 30000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {

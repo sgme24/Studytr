@@ -33,3 +33,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Read-only improvement review with Antigravity and Codex. Agreed top 3 (not implemented): sync must propagate lowered times; surface save/sync failures and pull before push; keep multiple backups.
 - Files: none (`.ai/HANDOFF.md` only)
 - Not verified / next: Awaiting user decision; sync issues found by code reading, not reproduced (`cloud_sync.py`, `study_tracker.py`, `docs/index.html`).
+
+## 2026-12-12 19:40 - Claude Code
+- Done: Implemented .ai/plan-sync-20261212.md (PC by Claude, PWA/calendar by Antigravity, Codex review: no bugs); phone 3h prompt also checks while visible; tests isolated from real sync config.
+- Files: `study_tracker.py`, `cloud_sync.py`, `docs/index.html`, `calendar/calendar_widget.py`, `tests/`, `.gitignore`
+- Not verified / next: Not pushed (PWA goes live only after push); apps need restart; no real phone/Gist round-trip or visual check done.
