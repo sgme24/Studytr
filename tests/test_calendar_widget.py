@@ -3,6 +3,9 @@
 import datetime
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import tkinter as tk
@@ -127,6 +130,14 @@ class TestPureConversions(unittest.TestCase):
         self.assertEqual(lanes["c"], 0)  # 겹치지 않으므로 레인 0 재사용
         self.assertEqual(len(by_date["2026-11-18"]), 2)
 
+    def test_format_study_short(self):
+        self.assertEqual(cw.format_study_short(0), "")
+        self.assertEqual(cw.format_study_short(59), "")
+        self.assertEqual(cw.format_study_short(2700), "45m")
+        self.assertEqual(cw.format_study_short(7200), "2h")
+        self.assertEqual(cw.format_study_short(9000), "2h30m")
+        self.assertEqual(cw.format_study_short(9000, compact=True), "2h")
+
 
 class TestCalendarAppHeadless(unittest.TestCase):
     def setUp(self):
@@ -246,6 +257,198 @@ class TestCalendarAppHeadless(unittest.TestCase):
         self.assertIn("만료", str(ctx.exception))
         self.assertFalse(client.is_connected)
         self.assertFalse(os.path.exists(tok_path))
+
+    def test_study_time_shown_in_month_cells_and_agenda_header(self):
+        study_path = os.path.join(self.tmp, "_test_study_data.json")
+        orig_payload = {
+            "records": {
+                "2026-11-25": {"seconds": 9000},
+                "2026-11-26": {"seconds": 2700},
+            }
+        }
+        with open(study_path, "w", encoding="utf-8") as f:
+            json.dump(orig_payload, f)
+        mtime_before = os.path.getmtime(study_path)
+
+        app = self.boot()
+        app.view_year, app.view_month = 2026, 11
+        app.selected_date = "2026-11-25"
+        app.render_calendar()
+
+        ids_25 = app.canvas.find_withtag("study_2026-11-25")
+        self.assertEqual(len(ids_25), 1)
+        self.assertIn(app.canvas.itemcget(ids_25[0], "text"), ("2h30m", "2h"))
+        ids_26 = app.canvas.find_withtag("study_2026-11-26")
+        self.assertEqual(len(ids_26), 1)
+        self.assertEqual(app.canvas.itemcget(ids_26[0], "text"), "45m")
+
+        app.toggle_agenda()
+        self.assertEqual(app.agenda_study_lbl.cget("text"), "순공 2h30m")
+
+        app.selected_date = "2026-11-20"
+        app._refresh_agenda_panel()
+        self.assertEqual(app.agenda_study_lbl.cget("text"), "순공 0m")
+
+        # study_data.json must remain strictly untouched (read-only)
+        self.assertEqual(os.path.getmtime(study_path), mtime_before)
+
+    def test_pwa_sync_merge_and_ux_via_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        html_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "docs", "index.html"))
+        with open(html_path, "r", encoding="utf-8") as f:
+            html_src = f.read()
+        m = re.search(r"<script>([\s\S]*?)</script>", html_src)
+        self.assertIsNotNone(m)
+        js_body = m.group(1)
+
+        harness = r"""
+const assert = require("assert");
+const vm = require("vm");
+const fs = require("fs");
+
+const scriptSrc = fs.readFileSync(process.argv[2], "utf8");
+const elements = {};
+function makeEl(id) {
+  const classes = new Set();
+  return {
+    id, textContent: "", innerHTML: "", value: "", style: {},
+    className: "",
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    },
+    appendChild: () => {},
+    onclick: null,
+  };
+}
+const document = {
+  hidden: false,
+  listeners: {},
+  getElementById: (id) => (elements[id] ||= makeEl(id)),
+  createElement: (t) => makeEl(t),
+  addEventListener: (ev, fn) => { (document.listeners[ev] ||= []).push(fn); },
+};
+const store = {};
+const localStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+};
+let wlAcquire = 0, wlRelease = 0;
+const navigator = {
+  wakeLock: {
+    request: async () => {
+      wlAcquire++;
+      return { addEventListener: () => {}, release: async () => { wlRelease++; } };
+    },
+  },
+};
+const fetchCalls = [];
+let nextFetch = async () => ({ ok: false, status: 500 });
+const sandbox = {
+  console, Date, Math, Number, String, Boolean, Object, Array, Set, JSON, RegExp, Error, URLSearchParams,
+  parseInt, setInterval: () => 0,
+  location: { hash: "", pathname: "/", search: "" },
+  history: { replaceState: () => {} },
+  document, localStorage, navigator,
+  fetch: async (url, opts) => { fetchCalls.push({ url, method: (opts && opts.method) || "GET", opts }); return nextFetch(url, opts); },
+};
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(scriptSrc, sandbox);
+
+(async () => {
+  // 1) Pure merge rule: newer edits wins even if lower; equal edits takes max
+  const m1 = sandbox.mergeRecordsAndEdits(
+    { "2026-12-10": 45703, "2026-12-11": 1000, "2026-12-12": 5000 },
+    { "2026-12-12": 2000 },
+    { "2026-12-10": 7200, "2026-12-11": 3600, "2026-12-12": 9000 },
+    { "2026-12-10": 1500, "2026-12-12": 1000 },
+    null
+  );
+  assert.strictEqual(m1.records["2026-12-10"], 7200);
+  assert.strictEqual(m1.edits["2026-12-10"], 1500);
+  assert.strictEqual(m1.records["2026-12-11"], 3600);
+  assert.strictEqual(m1.records["2026-12-12"], 5000);
+  assert.strictEqual(m1.edits["2026-12-12"], 2000);
+
+  // 2) D-Day formatting
+  assert.strictEqual(sandbox.formatDday({ title: "기말고사", start: "2026-12-15", end: "2026-12-17" }, "2026-12-12"), "📝 기말고사 D-3");
+  assert.strictEqual(sandbox.formatDday({ title: "기말고사", start: "2026-12-15", end: "2026-12-17" }, "2026-12-16"), "📝 기말고사 · D-Day 화이팅!");
+  assert.strictEqual(sandbox.formatDday({ title: "기말고사", start: "2026-12-15", end: "2026-12-17" }, "2026-12-18"), "");
+
+  // 3) Failed pull must NEVER PATCH and must show error banner
+  vm.runInContext('cfg = { token: "tok", gistId: "gid" };', sandbox);
+  fetchCalls.length = 0;
+  nextFetch = async () => ({ ok: false, status: 503 });
+  await sandbox.syncWithGist();
+  assert.strictEqual(fetchCalls.length, 1);
+  assert.strictEqual(fetchCalls[0].method, "GET");
+  assert.strictEqual(elements.syncErrBanner.classList.contains("show"), true);
+
+  // 4) Manual edit sets edits[date]; push includes edits; summary.dday & daily_goal_mins render
+  const today = vm.runInContext("todayStr()", sandbox);
+  sandbox.openEditModal(today);
+  elements.inHours.value = "1";
+  elements.inMins.value = "30";
+  fetchCalls.length = 0;
+  nextFetch = async (url, opts) => {
+    if (!opts || !opts.method) {
+      return {
+        ok: true,
+        json: async () => ({
+          files: {
+            "study_sync.json": {
+              content: JSON.stringify({
+                records: { [today]: 10800 },
+                edits: {},
+                summary: { daily_goal_mins: 180, dday: { title: "기말", start: "2099-01-01", end: "2099-01-02" } },
+              }),
+            },
+          },
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({}) };
+  };
+  elements.saveEditBtn.onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(fetchCalls.length, 2);
+  assert.strictEqual(fetchCalls[1].method, "PATCH");
+  const pushed = JSON.parse(JSON.parse(fetchCalls[1].opts.body).files["study_sync.json"].content);
+  assert.strictEqual(pushed.records[today], 5400);
+  assert.ok(pushed.edits[today] > 0);
+  assert.strictEqual(elements.syncErrBanner.classList.contains("show"), false);
+  assert.ok(elements.goalLine.textContent.includes("남음"));
+  assert.ok(elements.ddayLine.textContent.includes("기말"));
+
+  // 5) Wake Lock on start/stop + timer does NOT create edits stamp on new date
+  const beforeEdits = JSON.stringify(vm.runInContext("state.edits", sandbox));
+  elements.toggleBtn.onclick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(wlAcquire, 1);
+  // 6) 3h+ continuous run triggers modal on visibilitychange
+  vm.runInContext("state.sessionStartedAt = Date.now() - (3 * 3600 * 1000 + 5000); state.startedAt = state.sessionStartedAt;", sandbox);
+  document.hidden = false;
+  (document.listeners.visibilitychange || []).forEach((fn) => fn());
+  assert.strictEqual(elements.longRunModal.classList.contains("open"), true);
+  elements.stopLongRunBtn.onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(elements.longRunModal.classList.contains("open"), false);
+  assert.strictEqual(wlRelease, 1);
+  assert.strictEqual(JSON.stringify(vm.runInContext("state.edits", sandbox)), beforeEdits);
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        js_file = os.path.join(self.tmp, "pwa_script.js")
+        harness_file = os.path.join(self.tmp, "pwa_test.js")
+        with open(js_file, "w", encoding="utf-8") as f:
+            f.write(js_body)
+        with open(harness_file, "w", encoding="utf-8") as f:
+            f.write(harness)
+        res = subprocess.run([node, harness_file, js_file], capture_output=True, text=True, timeout=15)
+        self.assertEqual(res.returncode, 0, msg=f"stdout={res.stdout}\nstderr={res.stderr}")
 
 
 if __name__ == "__main__":
