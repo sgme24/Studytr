@@ -48,3 +48,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Automatic seasons (semester = 16 weeks from 3/2 or 9/1, shifted past weekend/3·1 substitute holiday; vacation until next start). Old season archived, records kept.
 - Files: `study_tracker.py`, `tests/test_seasons.py`, `tests/`
 - Not verified / next: Full `unittest discover` crashes in Tk teardown (also at 5e24a35); 42 tests pass per class in separate processes. Not pushed.
+
+## 2026-12-12 20:55 - Claude Code
+- Done: Vacation seasons are looser: daily goal 2/3 of tier goal, absence penalty halved.
+- Files: `study_tracker.py`, `tests/test_seasons.py`
+- Not verified / next: 43 tests pass per class; not pushed.

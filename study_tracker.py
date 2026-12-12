@@ -322,6 +322,11 @@ def intraday_progress_fraction(now_dt: datetime.datetime = None, style: str = "s
 SEMESTER_DAYS = 16 * 7
 
 
+def vacation_goal(mins: int) -> int:
+    """방학 일일 기준: 학기의 2/3 (최소 30분)."""
+    return max(30, mins * 2 // 3)
+
+
 def semester_start(year: int, month: int) -> datetime.date:
     """개강일: 3/2 또는 9/1, 주말·삼일절 대체공휴일이면 다음날로."""
     # shortcut: 임시공휴일은 모름. 생기면 여기에 날짜 추가
@@ -1100,6 +1105,14 @@ class StudyTrackerApp:
         srv_rank, _, _ = self.get_my_server_rank(mins)
         return get_rank_info(mins, anim_tick, server_rank=srv_rank)
 
+    def is_vacation(self) -> bool:
+        """현재 시즌이 방학인지. 지난 시즌 정산 중에는 그 시즌 기준으로 판단한다."""
+        try:
+            start = datetime.date.fromisoformat(str(self.data.get("season_start_date", ""))[:10])
+        except ValueError:
+            start = datetime.date.today()
+        return "방학" in season_window(start)[0]
+
     def get_daily_goal_mins(self, rp: int = None) -> int:
         """내 현재 티어에 따라 부여되는 일일 권장/의무 공부시간(분)
         · Rookie: 30분 / Veteran: 60분 / Elite: 90분 / Pro: 120분
@@ -1109,6 +1122,8 @@ class StudyTrackerApp:
             rp = self.get_season_minutes()
         rk, _, _, _ = self.get_my_rank_info(rp)
         goal = int(rk.get("daily_goal_min", 60))
+        if self.is_vacation():
+            goal = vacation_goal(goal)
         self.data["daily_goal_mins"] = goal
         return goal
 
@@ -1142,13 +1157,14 @@ class StudyTrackerApp:
             return 15 + int(round(((day_mins - half_goal) / float(max(1, goal_mins - half_goal))) * 20))
         if day_mins >= 15 or cur_rp < 900:
             return 0
+        ease = 2 if self.is_vacation() else 1  # 방학 결석 감점은 절반
         if cur_rp < 3000:
             if floor_room is None:
                 floor_room = max(0, cur_rp - self.get_raw_study_minutes())
-            return -min(30, max(0, int(floor_room)))
+            return -min(30 // ease, max(0, int(floor_room)))
 
         pen = 100 if cur_rp >= 5400 else (80 if cur_rp >= 4200 else 60)
-        return -min(pen, max(0, cur_rp - 3000))
+        return -min(pen // ease, max(0, cur_rp - 3000))
 
     def _reconcile_all_settlements(self):
         """저장된 모든 일일 정산 내역을 4단계 스마트 정산 & 순공 원금 보장 기준으로 재동기화"""
@@ -1401,7 +1417,7 @@ class StudyTrackerApp:
             card_f = tk.Frame(t_row, bg=card_bg, highlightthickness=1, highlightbackground=t_col if is_cur else BORDER_COL, padx=self.S(2), pady=self.S(4))
             card_f.pack(side="left", fill="both", expand=True, padx=self.S(1))
             tk.Label(card_f, text=f"★ {tm['name']}" if is_cur else tm["name"], font=("맑은 고딕", 8, "bold"), bg=card_bg, fg=t_col if is_cur else TEXT_SUB).pack()
-            g_m = tm["daily_goal_min"]
+            g_m = vacation_goal(tm["daily_goal_min"]) if self.is_vacation() else tm["daily_goal_min"]
             tk.Label(card_f, text=f"{format_mins_hm(g_m)} ({g_m}m)", font=("Consolas", 8, "bold" if is_cur else "normal"), bg=card_bg, fg="#FFFFFF" if is_cur else TEXT_MUTED).pack()
 
         tk.Label(

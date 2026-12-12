@@ -39,5 +39,14 @@ class TestRollover(Base):
         self.assertEqual(len(app.data["season_history"]), 1)
 
 
+class TestVacationRules(Base):
+    def test_goal_and_penalty_are_looser_in_vacation(self):
+        app = self.boot({"records": {}})
+        for name, goal, penalty in (("2026-2 학기", 210, -100), ("2026 겨울방학", 140, -50)):
+            st.season_window = lambda day, n=name: (n, d.min, d(9999, 1, 1))
+            self.assertEqual(app.get_daily_goal_mins(6000), goal)
+            self.assertEqual(app.calc_daily_settlement_rp(0, goal, 6000), penalty)
+
+
 if __name__ == "__main__":
     unittest.main()
