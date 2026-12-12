@@ -3,6 +3,7 @@ import datetime
 import json
 import math
 import os
+import re
 import random
 import shutil
 import sys
@@ -405,20 +406,24 @@ def format_mins_kor(mins: int) -> str:
     return f"{h}시간 {rem}분" if (h and rem) else (f"{h}시간" if h else f"{rem}분")
 
 
-# shortcut: 하드코딩, 다음 시험 때 세 날짜만 교체 (준비 시작일 → 시험 첫날까지 막대가 참)
-EXAM_PREP_START = datetime.date(2026, 11, 24)
-EXAM_START, EXAM_END = datetime.date(2026, 12, 15), datetime.date(2026, 12, 17)
+# 목표 창에서 바꾸기 전의 기본 D-Day (prep → start까지 막대가 참)
+DEFAULT_DDAY = {"title": "시험", "prep": "2026-11-24", "start": "2026-12-15", "end": "2026-12-17"}
+LONG_RUN_SEC = 3 * 3600      # 이만큼 연속으로 재면 확인 창
+LONG_RUN_GRACE_MS = 600_000  # 응답이 없으면 10분 뒤 자동 정지
+BACKUP_KEEP = 14
 
 
-def exam_progress(today: datetime.date = None):
-    """(라벨, 경과율 0~1). 시험이 끝나면 None."""
+def exam_progress(today: datetime.date = None, dday: dict = None):
+    """(라벨, 경과율 0~1). 끝났으면 None."""
     today = today or datetime.date.today()
-    if today > EXAM_END:
+    d = dday or DEFAULT_DDAY
+    prep, start, end = (datetime.date.fromisoformat(d[k]) for k in ("prep", "start", "end"))
+    if today > end:
         return None
-    if today >= EXAM_START:
-        return "📝 시험 기간 · 화이팅!", 1.0
-    passed = (today - EXAM_PREP_START).days / (EXAM_START - EXAM_PREP_START).days
-    return f"📝 시험 D-{(EXAM_START - today).days}", min(1.0, max(0.0, passed))
+    if today >= start:
+        return f"📝 {d['title']} 기간 · 화이팅!", 1.0
+    passed = (today - prep).days / max(1, (start - prep).days)
+    return f"📝 {d['title']} D-{(start - today).days}", min(1.0, max(0.0, passed))
 
 
 def format_mins_hm(mins: int) -> str:
@@ -463,6 +468,9 @@ class StudyTrackerApp:
         self.last_tick_time = None
         self.current_date_str = datetime.date.today().strftime("%Y-%m-%d")
         self.unsaved_sec_accum = 0.0
+        self.continuous_sec = 0.0
+        self.long_run_win = None
+        self._warnings = {}
 
         today = datetime.date.today()
         self.cal_year = today.year
@@ -499,7 +507,7 @@ class StudyTrackerApp:
 
         self.update_timer_loop()
         self.update_animation_loop()
-        self.root.after(400, lambda: self.sync_cloud_async(pull=True))
+        self.root.after(400, lambda: self.sync_cloud_async())
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -938,7 +946,7 @@ class StudyTrackerApp:
 
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
             win.destroy()
 
         ent.bind("<Return>", apply_name)
@@ -1002,10 +1010,38 @@ class StudyTrackerApp:
                 json.dump(self.data, f, ensure_ascii=False, indent=2)
                 f.flush()
                 os.fsync(f.fileno())
+            self._backup_daily()
             os.replace(tmp, DATA_FILE)
+            self._set_warning("save", None)
         except Exception as e:
             print("Save error:", e)
+            if "save" not in self._warnings:  # pythonw라 print는 안 보인다
+                self.root.after(0, lambda m=str(e): messagebox.showerror("저장 실패", f"기록을 저장하지 못했습니다. 프로그램을 끄지 말고 확인해주세요.\n\n{m}"))
+            self._set_warning("save", "저장 실패")
         self._write_live_status()
+
+    def _backup_daily(self):
+        """그날 첫 저장 직전의 파일을 backups/에 남긴다. 백업 실패가 저장을 막지는 않는다."""
+        try:
+            folder = os.path.join(os.path.dirname(DATA_FILE), "backups")
+            dst = os.path.join(folder, f"study_data-{datetime.date.today():%Y%m%d}.json")
+            if os.path.exists(dst) or not os.path.exists(DATA_FILE):
+                return
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy2(DATA_FILE, dst)
+            old = sorted(f for f in os.listdir(folder) if re.fullmatch(r"study_data-\d{8}\.json", f))
+            for name in old[:-BACKUP_KEEP]:
+                os.remove(os.path.join(folder, name))
+        except OSError as e:
+            print("Backup error:", e)
+
+    def _set_warning(self, key: str, msg: str):
+        """창 제목에 저장/동기화 실패를 남긴다. msg=None이면 해제."""
+        if msg:
+            self._warnings[key] = msg
+        else:
+            self._warnings.pop(key, None)
+        self.root.title(" · ".join([f"⚠ {w}" for w in self._warnings.values()] + ["Study Tracker"]))
 
     def get_day_record(self, date_str: str) -> dict:
         if date_str not in self.data["records"]:
@@ -1703,7 +1739,7 @@ class StudyTrackerApp:
             }
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
             self.trigger_celebration(f"⚔ VS {rv_name} 배틀 시작! (목표 {eff_target}m)")
             win.destroy()
 
@@ -1866,7 +1902,7 @@ class StudyTrackerApp:
             )
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
             self.spawn_floating_text(f"배틀 항복: -{pen} RP", "#F87171")
             win.destroy()
 
@@ -2251,8 +2287,9 @@ class StudyTrackerApp:
         self.mini_status_lbl.configure(text=f"오늘 목표 {int(frac * 100)}% · 🔥 {streak}일 연속")
         self.mini_bar_fill.place(x=0, y=0, relheight=1, relwidth=min(1.0, frac))
 
-        ex = exam_progress(datetime.date.fromisoformat(self.current_date_str))
+        ex = exam_progress(datetime.date.fromisoformat(self.current_date_str), self.get_dday())
         if ex:
+            self.exam_box.pack(fill="x", pady=(self.S(8), 0), before=self.goal_btn)
             self.exam_lbl.configure(text=ex[0])
             self.exam_fill.place(x=0, y=0, relheight=1, relwidth=ex[1])
         else:
@@ -2300,6 +2337,7 @@ class StudyTrackerApp:
             f"최고의 날 {best} · 라이벌전 {rv['wins']}승 {rv['losses']}패 · ❄️ 보호권 {rv['freezes']}/2",
         ):
             tk.Label(card, text=line, font=("맑은 고딕", 9), bg=BG_MAIN, fg=TEXT_SUB, anchor="w").pack(fill="x")
+        self._draw_week_chart(win)
 
         d = self.current_date_str
         wk = self._week_days()
@@ -2312,6 +2350,26 @@ class StudyTrackerApp:
             tk.Label(grid, text=f"{title} · {format_mins_hm(total // 60)}", font=("맑은 고딕", 10, "bold"), bg=BG_PANEL, fg=TEXT_MAIN,
                      anchor="w").grid(row=i // 2, column=i % 2, sticky="w", padx=self.S(8), pady=self.S(6))
         self._center_window(win, 520, 0)
+
+    def _draw_week_chart(self, parent):
+        """요일별 이번 주(밝게)·지난 주(어둡게) 막대와 일일 목표선."""
+        w, h, top, base = self.S(480), self.S(150), self.S(16), self.S(132)
+        c = tk.Canvas(parent, width=w, height=h, bg=BG_MAIN, highlightthickness=0)
+        c.pack(pady=(0, self.S(10)))
+        this_m = [self.get_day_seconds(ds) // 60 for ds in self._week_days()]
+        last_m = [self.get_day_seconds(ds) // 60 for ds in self._week_days(-1)]
+        goal = self.get_daily_goal_mins()
+        peak = max(this_m + last_m + [goal, 1])
+        y = lambda m: base - (base - top) * m / peak
+        step, bw = w / 7, self.S(18)
+        for i, name in enumerate("월화수목금토일"):
+            x = step * i + step / 2
+            c.create_rectangle(x - bw, y(last_m[i]), x, base, fill="#3F3F46", width=0)
+            c.create_rectangle(x, y(this_m[i]), x + bw, base, fill="#4ADE80" if this_m[i] >= goal else "#E5E5E5", width=0)
+            if this_m[i]:
+                c.create_text(x + bw / 2, y(this_m[i]) - self.S(7), text=f"{this_m[i] / 60:.1f}h", fill=TEXT_SUB, font=("Consolas", 8))
+            c.create_text(x, base + self.S(9), text=name, fill=TEXT_SUB, font=("맑은 고딕", 8))
+        c.create_line(0, y(goal), w, y(goal), fill="#F87171", dash=(4, 3))
 
     def evaluate_progress(self, streak: int = None):
         """주간 보호권 지급 + 업적 해금. 변경이 있으면 저장."""
@@ -2346,6 +2404,28 @@ class StudyTrackerApp:
                     changed = True
         if changed:
             self.save_data()
+
+    def get_dday(self) -> dict:
+        d = self.data.get("dday")
+        try:
+            exam_progress(dday=d or DEFAULT_DDAY)
+            return d or DEFAULT_DDAY
+        except (KeyError, TypeError, ValueError):
+            return DEFAULT_DDAY
+
+    def set_dday(self, title: str, start: str, end: str) -> bool:
+        try:
+            s, e = (datetime.date.fromisoformat(x.strip()) for x in (start, end))
+        except ValueError:
+            return False
+        if e < s:
+            return False
+        self.data["dday"] = {"title": title.strip() or "시험", "prep": self.current_date_str,
+                             "start": s.isoformat(), "end": e.isoformat()}
+        self.save_data()
+        self.refresh_motivation_ui()
+        self.sync_cloud_async()
+        return True
 
     def set_weekly_goal(self, hours) -> bool:
         try:
@@ -2393,6 +2473,24 @@ class StudyTrackerApp:
                 messagebox.showwarning("주간 목표", "1~168 사이 정수를 입력하세요.", parent=win)
 
         self._small_btn(goal_row, "저장", apply_goal).pack(side="left")
+
+        lbl("📝 D-Day (이름 · 시작일 · 종료일, YYYY-MM-DD)", bold=True)
+        dd_row = tk.Frame(body, bg=BG_PANEL)
+        dd_row.pack(fill="x", pady=(self.S(2), self.S(10)))
+        dd_ents = []
+        for key, width in (("title", 8), ("start", 11), ("end", 11)):
+            e = tk.Entry(dd_row, width=width, bg=BG_BTN, fg=TEXT_MAIN, insertbackground=TEXT_MAIN, relief="flat")
+            e.insert(0, self.get_dday()[key])
+            e.pack(side="left", padx=(0, self.S(4)))
+            dd_ents.append(e)
+
+        def apply_dday():
+            if self.set_dday(*(e.get() for e in dd_ents)):
+                win.destroy()
+            else:
+                messagebox.showwarning("D-Day", "날짜는 2027-04-20 형식이고, 종료일이 시작일 이후여야 해요.", parent=win)
+
+        self._small_btn(dd_row, "저장", apply_dday).pack(side="left")
 
         have = self.data["unlocked_achievements"]
         lbl(f"🏅 업적 {len([a for a, _ in ACHIEVEMENTS if a in have])}/{len(ACHIEVEMENTS)}", bold=True)
@@ -2811,6 +2909,7 @@ class StudyTrackerApp:
     def toggle_stopwatch(self):
         if not self.is_running:
             self.is_running = True
+            self.continuous_sec = 0.0
             self.last_tick_time = datetime.datetime.now()
             self.start_btn.configure(text="⏸ 정지", bg="#3F3F46", fg="#FFFFFF", activebackground="#52525B")
             self.mini_start_btn.configure(text="⏸ 정지", bg="#3F3F46", fg="#FFFFFF", activebackground="#52525B")
@@ -2818,11 +2917,37 @@ class StudyTrackerApp:
         else:
             self.is_running = False
             self.last_tick_time = None
+            self._close_long_run()
             self.start_btn.configure(text="▶ 시작", bg=ACCENT_WHITE, fg="#0A0A0A", activebackground="#CCCCCC")
             self.mini_start_btn.configure(text="▶ 시작", bg=ACCENT_WHITE, fg="#0A0A0A", activebackground="#CCCCCC")
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
+
+    def _ask_long_run(self):
+        win = self.long_run_win = tk.Toplevel(self.root)
+        win.title("아직 공부 중인가요?")
+        win.configure(bg=BG_PANEL, padx=self.S(22), pady=self.S(16))
+        win.attributes("-topmost", True)
+        tk.Label(win, text=f"{LONG_RUN_SEC // 3600}시간 연속으로 재고 있어요.\n10분 안에 답이 없으면 정지합니다.",
+                 font=("맑은 고딕", 10), bg=BG_PANEL, fg=TEXT_MAIN).pack(pady=(0, self.S(10)))
+
+        def keep():
+            self.continuous_sec = 0.0
+            self._close_long_run()
+
+        row = tk.Frame(win, bg=BG_PANEL)
+        row.pack()
+        self._small_btn(row, "계속 공부 중", keep, bg=ACCENT_WHITE, fg="#0A0A0A", padx=12).pack(side="left", padx=self.S(4))
+        self._small_btn(row, "정지", self.toggle_stopwatch, padx=12).pack(side="left", padx=self.S(4))
+        win.protocol("WM_DELETE_WINDOW", keep)
+        win.after(LONG_RUN_GRACE_MS, lambda: self.is_running and self.toggle_stopwatch())
+        self._center_window(win, 300, 0)
+
+    def _close_long_run(self):
+        if self.long_run_win is not None:
+            self.long_run_win.destroy()  # 창에 걸린 after도 함께 취소된다
+            self.long_run_win = None
 
     def update_timer_loop(self):
         if sys.platform == "win32":
@@ -2865,6 +2990,9 @@ class StudyTrackerApp:
 
             if 0 < delta < 60:
                 self.unsaved_sec_accum += delta
+                self.continuous_sec += delta
+                if self.continuous_sec >= LONG_RUN_SEC and self.long_run_win is None:
+                    self._ask_long_run()
                 whole_sec = int(self.unsaved_sec_accum)
                 if whole_sec >= 1:
                     self.unsaved_sec_accum -= whole_sec
@@ -2959,10 +3087,11 @@ class StudyTrackerApp:
             diff = new_total - cur_sec
             self.add_study_seconds(target_date, diff, is_live=False)
             self._resync_settled_date(target_date)
+            self.data.setdefault("record_edits", {})[target_date] = int(time.time() * 1000)
             self.data["total_exp"] = self.get_season_minutes()
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
             win.destroy()
 
         btn_f = tk.Frame(win, bg=BG_PANEL)
@@ -3084,13 +3213,15 @@ class StudyTrackerApp:
             self.data["settled_dates"] = {}
 
             if mode_var.get() == "full":
+                now_ms = int(time.time() * 1000)  # 지운 날짜가 동기화로 되살아나지 않게
+                self.data.setdefault("record_edits", {}).update({ds: now_ms for ds in self.data["records"]})
                 self.data["records"] = {}
 
             # 새 시즌 시작에 맞춰 경쟁 라이벌 풀도 초기 랭크 기준으로 재구성
             self.ensure_rivals_initialized(force_reset=True)
             self.save_data()
             self.refresh_all_ui()
-            self.sync_cloud_async(pull=False)
+            self.sync_cloud_async()
             self.trigger_celebration(f"SEASON {new_season_num} START")
             win.destroy()
 
@@ -4636,6 +4767,7 @@ class StudyTrackerApp:
             "daily_goal_mins": self.get_daily_goal_mins(),
             "streak": self.calculate_streak(),
             "active_battle": ab_out,
+            "dday": {k: self.get_dday()[k] for k in ("title", "start", "end")},
         }
 
     def _server_params_and_rank(self, total_mins: int):
@@ -4646,11 +4778,15 @@ class StudyTrackerApp:
     def _apply_remote_sync(self, remote: dict) -> int:
         """원격 Gist의 기록 증가분과 모바일 배틀 정산 내역을 로컬에 반영하고 반영 건수 반환."""
         changed = 0
-        diffs = cloud_sync.compute_record_diffs(self.data["records"], remote)
-        for ds, diff in diffs:
-            self.add_study_seconds(ds, diff, is_live=False)
-            self._resync_settled_date(ds)
-            changed += 1
+        local_edits = self.data.setdefault("record_edits", {})
+        for ds, diff in cloud_sync.compute_record_diffs(self.data["records"], remote, local_edits):
+            if diff:
+                self.add_study_seconds(ds, diff, is_live=False)
+                self._resync_settled_date(ds)
+                changed += 1
+            r_at = cloud_sync.edit_stamp(remote.get("edits"), ds)
+            if r_at > cloud_sync.edit_stamp(local_edits, ds):
+                local_edits[ds] = r_at
 
         claimed = remote.get("claimed_battles") if isinstance(remote, dict) else None
         if isinstance(claimed, list):
@@ -4675,40 +4811,47 @@ class StudyTrackerApp:
                     changed += 1
         return changed
 
-    def sync_cloud_async(self, pull: bool = True, on_done=None):
+    def sync_cloud_async(self, on_done=None):
+        """항상 pull → 병합 → push. pull에 실패하면 덮어쓰지 않는다."""
         cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
         token, gist_id = cfg["github_token"], cfg["gist_id"]
         if not token or not gist_id:
             if on_done:
                 on_done(False, "토큰/Gist ID 미설정")
             return
-        payload_snap = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
 
-        def _worker():
+        def _finish(ok: bool, msg: str):
+            self._set_warning("sync", None if ok else "동기화 실패")
+            if on_done:
+                on_done(ok, msg)
+
+        def _push(payload):
             try:
-                if pull:
-                    remote = cloud_sync.fetch_gist(token, gist_id)
-                    has_work = bool(cloud_sync.compute_record_diffs(self.data["records"], remote) or remote.get("claimed_battles"))
-                    if has_work:
-                        def _apply():
-                            n = self._apply_remote_sync(remote)
-                            self.save_data()
-                            self.refresh_all_ui()
-                            merged = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
-                            threading.Thread(target=lambda: cloud_sync.push_gist(token, gist_id, merged), daemon=True).start()
-                            if on_done:
-                                on_done(True, f"동기화 완료 ({n}건 반영)" if n else "동기화 완료")
-                        self.root.after(0, _apply)
-                        return
-                cloud_sync.push_gist(token, gist_id, payload_snap)
-                if on_done:
-                    self.root.after(0, lambda: on_done(True, "동기화 완료"))
+                cloud_sync.push_gist(token, gist_id, payload)
+                self.root.after(0, _finish, True, "동기화 완료")
             except Exception as e:
-                if on_done:
-                    msg = str(e)
-                    self.root.after(0, lambda: on_done(False, msg))
+                self.root.after(0, _finish, False, str(e))
 
-        threading.Thread(target=_worker, daemon=True).start()
+        def _apply(remote):
+            try:
+                if self._apply_remote_sync(remote):
+                    self.refresh_all_ui()
+                self.save_data()
+                payload = cloud_sync.build_sync_payload(self.data, self._build_cloud_summary())
+            except Exception as e:
+                _finish(False, str(e))
+                return
+            threading.Thread(target=_push, args=(payload,), daemon=True).start()
+
+        def _pull():
+            try:
+                remote = cloud_sync.fetch_gist(token, gist_id)
+            except Exception as e:
+                self.root.after(0, _finish, False, str(e))
+                return
+            self.root.after(0, _apply, remote)
+
+        threading.Thread(target=_pull, daemon=True).start()
 
     def open_cloud_sync_dialog(self):
         cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
@@ -4750,7 +4893,7 @@ class StudyTrackerApp:
                     gid_var.set(g)
                 cloud_sync.save_sync_config(SYNC_CONFIG_FILE, t, g)
                 status_var.set("동기화 중...")
-                self.sync_cloud_async(pull=True, on_done=lambda ok, m: status_var.set(("✔ " if ok else "✖ ") + m))
+                self.sync_cloud_async(on_done=lambda ok, m: status_var.set(("✔ " if ok else "✖ ") + m))
             except Exception as e:
                 status_var.set(f"✖ 오류: {e}")
 
@@ -4775,7 +4918,9 @@ class StudyTrackerApp:
         self.save_data()
         cfg = cloud_sync.load_sync_config(SYNC_CONFIG_FILE)
         if cfg["github_token"] and cfg["gist_id"]:
-            try:
+            try:  # 실패해도 수정 시각이 저장돼 있어 다음 실행 때 다시 맞춰진다
+                self._apply_remote_sync(cloud_sync.fetch_gist(cfg["github_token"], cfg["gist_id"], timeout=2.0))
+                self.save_data()
                 cloud_sync.push_gist(cfg["github_token"], cfg["gist_id"], cloud_sync.build_sync_payload(self.data, self._build_cloud_summary()), timeout=2.0)
             except Exception:
                 pass

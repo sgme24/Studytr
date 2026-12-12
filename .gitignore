@@ -3,6 +3,7 @@ __pycache__/
 .worktrees/
 study_data.json
 study_data.json.bak
+backups/
 cloud_sync_config.json
 cloud_sync_config.json.tmp
 *.lnk
