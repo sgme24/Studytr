@@ -33,3 +33,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Save retries os.replace when a reader locks the file (WinError 5); leaderboard re-sorts by live battle-rival RP so ranks match scores.
 - Files: `study_tracker.py`, `tests/test_study_tracker.py`
 - Not verified / next: Badge/header rank outside the leaderboard ignores live battle RP. Tracker restart needed; not pushed.
+
+## 2026-12-14 - Claude Code
+- Done: Nearby (+-10) leaderboard is now a slice of the TOP 100 list (rank <= 90), so live battle ranks match in both views.
+- Files: `study_tracker.py`, `tests/test_study_tracker.py`
+- Not verified / next: Not checked on screen. Tracker restart needed; not pushed.

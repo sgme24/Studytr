@@ -929,32 +929,39 @@ class StudyTrackerApp:
         my_rank, _, _ = self.get_my_server_rank(my_mins)
         now_dt = datetime.datetime.now()
 
-        entries = []
-        # 1) 내 앞 10명 (등수: my_rank - 10 ~ my_rank - 1)
-        start_r = max(1, my_rank - 10)
-        for r in range(start_r, my_rank):
-            slot = r
-            m = max(self._slot_minutes(slot, n_pop, s_eff), my_mins + (my_rank - r))
-            entries.append(self._make_slot_entry(slot, r, m, now_dt))
+        if my_rank <= LEGEND_RANK_CUT - 10:
+            # TOP 100 창과 같은 목록에서 잘라야 두 창의 등수가 항상 같다
+            top, my_rank = self.get_top_entries()
+            entries = top[max(0, my_rank - 11):my_rank + 10]
+        else:
+            top, entries = [], []
+            # 1) 내 앞 10명 (등수: my_rank - 10 ~ my_rank - 1)
+            start_r = max(1, my_rank - 10)
+            for r in range(start_r, my_rank):
+                slot = r
+                m = max(self._slot_minutes(slot, n_pop, s_eff), my_mins + (my_rank - r))
+                entries.append(self._make_slot_entry(slot, r, m, now_dt))
 
-        # 2) 나 (등수: my_rank)
-        entries.append(self._me_entry(my_rank))
+            # 2) 나 (등수: my_rank)
+            entries.append(self._me_entry(my_rank))
 
-        # 3) 내 뒤 10명 (등수: my_rank + 1 ~ my_rank + 10, 슬롯: my_rank ~ my_rank + 9)
-        end_r = min(n_pop, my_rank + 10)
-        for r in range(my_rank + 1, end_r + 1):
-            slot = r - 1
-            m = min(self._slot_minutes(slot, n_pop, s_eff), max(0, my_mins - (r - my_rank)))
-            entries.append(self._make_slot_entry(slot, r, m, now_dt))
+            # 3) 내 뒤 10명 (등수: my_rank + 1 ~ my_rank + 10, 슬롯: my_rank ~ my_rank + 9)
+            end_r = min(n_pop, my_rank + 10)
+            for r in range(my_rank + 1, end_r + 1):
+                slot = r - 1
+                m = min(self._slot_minutes(slot, n_pop, s_eff), max(0, my_mins - (r - my_rank)))
+                entries.append(self._make_slot_entry(slot, r, m, now_dt))
+
+            resort_by_minutes(entries)
+            my_rank = next(e["rank_pos"] for e in entries if e["is_me"])
 
         # 4) 현재 1:1 배틀 중인 라이벌이 ±10 범위 밖에 있더라도 리더보드 리스트 내에 항상 함께 표시!
-        resort_by_minutes(entries)
-        my_rank = next(e["rank_pos"] for e in entries if e["is_me"])
         snap = self._get_active_battle_snapshot(now_dt)
         if snap:
             b_slot = snap["slot_rank"]
             if not any(not e["is_me"] and e.get("slot_rank") == b_slot for e in entries):
-                b_entry = self._make_slot_entry(b_slot, snap["rv_live_rank"], snap["rv_live_rp"], now_dt)
+                b_entry = next((e for e in top if e.get("slot_rank") == b_slot), None) or \
+                    self._make_slot_entry(b_slot, snap["rv_live_rank"], snap["rv_live_rp"], now_dt)
                 b_entry["pinned_battle_rival"] = True
                 entries.append(b_entry)
                 entries.sort(key=lambda x: (x["minutes"], 1 if x["is_me"] else 0), reverse=True)

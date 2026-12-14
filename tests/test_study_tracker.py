@@ -139,6 +139,22 @@ class TestBattleRivalOrder(Base):
             del app._get_active_battle_snapshot
 
 
+    def test_nearby_ranks_match_top_100(self):
+        app = self.boot({"records": {D(0): rec(900)}})
+        n_pop, s_eff = app._server_params()
+        app.data["rp_bonus"] = st.minutes_at_rank(12, n_pop, s_eff) + 1 - app.get_season_minutes()
+        top = app.get_top_entries()[0][0]["minutes"]
+        app._get_active_battle_snapshot = lambda now_dt=None: {
+            "slot_rank": 3, "rv_live_rp": top + 50, "rv_live_rank": 1, "rv_today_min": 1, "target_min": 2,
+        }
+        ranks = {e["slot_rank"]: e["rank_pos"] for e in app.get_top_entries()[0]}
+        nearby, _ = app.get_leaderboard_entries()
+        self.assertEqual(ranks[3], 1)
+        self.assertIn(3, [e["slot_rank"] for e in nearby])
+        for e in nearby:
+            self.assertEqual(e["rank_pos"], ranks[e["slot_rank"]])
+
+
 class TestSaveRetry(unittest.TestCase):
     def test_retries_while_target_is_locked(self):
         calls = []
