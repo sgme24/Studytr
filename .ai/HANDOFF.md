@@ -28,3 +28,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Fixed tracker memory leak (~1GB/h): Tk 9.0 does not return memory of deleted canvas items, so the badge canvas now reuses items (ReusingCanvas).
 - Files: `study_tracker.py`, `tests/test_reusing_canvas.py`
 - Not verified / next: Flat over 100s only (not hours); other canvases still delete/create but rarely redraw. Not pushed.
+
+## 2026-12-14 - Claude Code
+- Done: Save retries os.replace when a reader locks the file (WinError 5); leaderboard re-sorts by live battle-rival RP so ranks match scores.
+- Files: `study_tracker.py`, `tests/test_study_tracker.py`
+- Not verified / next: Badge/header rank outside the leaderboard ignores live battle RP. Tracker restart needed; not pushed.

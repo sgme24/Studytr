@@ -159,6 +159,25 @@ def get_legendary_gradient_bundle(leg_lv: int, anim_tick: int) -> dict:
     }
 
 
+def replace_with_retry(src: str, dst: str):
+    """os.replace. 위젯/백신이 dst를 읽는 순간에는 Windows가 거부(WinError 5)하므로 잠깐 다시 시도."""
+    for attempt in range(10):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(0.05)
+
+
+def resort_by_minutes(entries: list):
+    """배틀 라이벌의 점수는 실시간으로 오르므로 점수순으로 다시 세우고 등수를 그 순서대로 다시 매긴다."""
+    ranks = sorted(e["rank_pos"] for e in entries)
+    entries.sort(key=lambda e: (e["minutes"], e["is_me"]), reverse=True)
+    for entry, rank in zip(entries, ranks):
+        entry["rank_pos"] = rank
+
+
 class ReusingCanvas(tk.Canvas):
     """delete("all") 후 다시 그릴 때 도형을 재사용한다.
     Tk 9.0은 지운 도형의 메모리를 다 돌려주지 않아, 30FPS로 새로 만들면 시간당 1GB씩 는다."""
@@ -897,7 +916,8 @@ class StudyTrackerApp:
             m, slot = rivals_sorted[r_idx]
             r_idx += 1
             entries.append(self._make_slot_entry(slot, r, m, now_dt))
-        return entries, my_rank
+        resort_by_minutes(entries)
+        return entries, next((e["rank_pos"] for e in entries if e["is_me"]), my_rank)
 
     def get_leaderboard_entries(self):
         """내 현재 서버 등수(my_rank) 기준 앞 10명 + 나 + 뒤 10명 (총 21명) 반환
@@ -928,6 +948,8 @@ class StudyTrackerApp:
             entries.append(self._make_slot_entry(slot, r, m, now_dt))
 
         # 4) 현재 1:1 배틀 중인 라이벌이 ±10 범위 밖에 있더라도 리더보드 리스트 내에 항상 함께 표시!
+        resort_by_minutes(entries)
+        my_rank = next(e["rank_pos"] for e in entries if e["is_me"])
         snap = self._get_active_battle_snapshot(now_dt)
         if snap:
             b_slot = snap["slot_rank"]
@@ -1061,7 +1083,7 @@ class StudyTrackerApp:
                 payload["battle"] = {"rival": bs["rv_name"], "rv_min": bs["rv_today_min"], "target_min": bs["target_min"]}
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False)
-            os.replace(tmp, st_path)
+            replace_with_retry(tmp, st_path)
         except Exception:
             pass
 
@@ -1073,7 +1095,7 @@ class StudyTrackerApp:
                 f.flush()
                 os.fsync(f.fileno())
             self._backup_daily()
-            os.replace(tmp, DATA_FILE)
+            replace_with_retry(tmp, DATA_FILE)
             self._set_warning("save", None)
         except Exception as e:
             print("Save error:", e)

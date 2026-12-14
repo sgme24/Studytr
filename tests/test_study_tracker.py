@@ -6,6 +6,7 @@ import sys
 import tempfile
 import tkinter as tk
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import study_tracker as st
@@ -120,6 +121,36 @@ class TestExamProgress(unittest.TestCase):
         self.assertAlmostEqual(frac, 20 / 21)
         self.assertEqual(st.exam_progress(d(2026, 12, 17))[1], 1.0)
         self.assertIsNone(st.exam_progress(d(2026, 12, 18)))
+
+
+class TestBattleRivalOrder(Base):
+    def test_live_rival_score_moves_its_rank(self):
+        app = self.boot({"records": {D(0): rec(900)}})
+        n_pop, s_eff = app._server_params()
+        for slot, lists in ((3, app.get_top_entries), (app.get_my_server_rank()[0] + 3, app.get_leaderboard_entries)):
+            top = lists()[0][0]["minutes"]
+            app._get_active_battle_snapshot = lambda now_dt=None: {
+                "slot_rank": slot, "rv_live_rp": top + 50, "rv_live_rank": 1, "rv_today_min": 1, "target_min": 2,
+            }
+            entries, my_rank = lists()
+            self.assertEqual(entries[0]["slot_rank"], slot)
+            self.assertEqual([e["rank_pos"] for e in entries], sorted(e["rank_pos"] for e in entries))
+            self.assertEqual(my_rank, next((e["rank_pos"] for e in entries if e["is_me"]), my_rank))
+            del app._get_active_battle_snapshot
+
+
+class TestSaveRetry(unittest.TestCase):
+    def test_retries_while_target_is_locked(self):
+        calls = []
+
+        def locked_twice(src, dst):
+            calls.append(src)
+            if len(calls) < 3:
+                raise PermissionError(5, "denied")
+
+        with mock.patch.object(st.os, "replace", locked_twice):
+            st.replace_with_retry("a", "b")
+        self.assertEqual(len(calls), 3)
 
 
 class TestLegendaryPages(Base):
