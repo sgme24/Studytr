@@ -45,8 +45,8 @@ def shift_image(im: Image.Image, turn: float) -> Image.Image:
 
 
 # 성급별 색 변화: (기본색에서 벗어나는 폭(색상환 비율), 왕복 주기 틱). ★5만 한 바퀴를 다 돈다.
-HUE_SWING = {1: (0.05, 300), 2: (0.09, 270), 3: (0.15, 240), 4: (0.28, 210)}
-RAINBOW_PERIOD = 240
+HUE_SWING = {1: (0.03, 900), 2: (0.05, 900), 3: (0.08, 900), 4: (0.13, 900)}
+RAINBOW_PERIOD = 1200  # 약 40초
 
 
 def hue_turn(leg_lv: int, tick: int) -> float:

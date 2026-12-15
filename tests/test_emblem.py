@@ -27,7 +27,7 @@ class TestEmblem(unittest.TestCase):
     def test_each_star_level_changes_color_by_its_own_range(self):
         spans = []
         for lv in range(6):
-            turns = [emblem.hue_turn(lv, t) for t in range(600)]
+            turns = [emblem.hue_turn(lv, t) for t in range(3600)]
             spans.append(max(turns) - min(turns))
         self.assertEqual(spans[0], 0)
         self.assertEqual(spans, sorted(spans))

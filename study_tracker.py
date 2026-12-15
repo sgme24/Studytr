@@ -4216,7 +4216,7 @@ class StudyTrackerApp:
         if rk["tier_idx"] == 6:  # 전설: 휘장과 효과의 색이 성급에 따라 다른 폭으로 바뀐다
             hue = round(emblem.hue_turn(int(rk.get("leg_lv", 0)), self.anim_tick) * HUE_STEPS) % HUE_STEPS
             light, mid, deep, hot = (emblem.shift_color(x, hue / HUE_STEPS) for x in (light, mid, deep, hot))
-        bg = _mix("#0C0C0C", deep, 0.16)
+        bg = _mix("#0C0C0C", emblem.palette_for(rk)[2], 0.12)  # 배경은 색이 돌아도 고정 (넓은 면이 바뀌면 눈이 아프다)
         c.configure(bg=bg)
 
         cx = w * 0.5
@@ -4228,18 +4228,18 @@ class StudyTrackerApp:
         # 휘장 뒤 효과. Tk는 반투명이 없어 배경색과 섞어 옅게 만든다
         t_idx = rk["tier_idx"]
         if t_idx == 6:  # 전설: 빛기둥
-            pulse = 1 + math.sin(self.anim_tick * 0.1) * 0.18
-            for half, col in ((34, _mix(bg, mid, 0.22)), (20, _mix(bg, mid, 0.45)),
-                              (9, _mix(bg, light, 0.55)), (3, _mix(bg, light, 0.9))):
+            pulse = 1 + math.sin(self.anim_tick * 0.04) * 0.08
+            for half, col in ((34, _mix(bg, mid, 0.10)), (20, _mix(bg, mid, 0.20)),
+                              (9, _mix(bg, light, 0.24)), (3, _mix(bg, light, 0.40))):
                 c.create_rectangle(cx - half * u * pulse, 0, cx + half * u * pulse, h, fill=col, outline="")
         if t_idx >= 4:  # 마스터 이상: 퍼져나가는 파동
             for i in range(3):
-                prog = ((self.anim_tick * 1.6 + i * 38) % 114) / 114.0
+                prog = ((self.anim_tick * 0.7 + i * 38) % 114) / 114.0
                 r = (36 + prog * 100) * u
-                c.create_oval(cx - r, cy_b - r, cx + r, cy_b + r, outline=_mix(light, bg, prog),
+                c.create_oval(cx - r, cy_b - r, cx + r, cy_b + r, outline=_mix(light, bg, 0.55 + 0.45 * prog),
                               width=max(1, int(3.5 * sc * (1 - prog))))
         if t_idx >= 2:  # 엘리트 이상: 아래에서 올라오는 빛 입자 (공부 중이면 더 많고 빠르게)
-            count = t_idx * (3 if self.is_running else 1)
+            count = t_idx * (2 if self.is_running else 1)
             for i in range(count):
                 prog = (self.anim_tick * (0.016 if self.is_running else 0.007) * (1 + i % 3 * 0.3) + i * 0.618) % 1.0
                 px = cx + ((i * 0.381) % 1.0 - 0.5) * 200 * u
@@ -4253,7 +4253,7 @@ class StudyTrackerApp:
         # 전설: 방패 둘레의 작은 반짝임 (공부 중일 때만)
         if rk["tier_idx"] == 6 and self.is_running:
             for i, (gx, gy) in enumerate(((-84, -66), (86, -62), (-90, 26), (92, 30))):
-                tw = math.sin(self.anim_tick * 0.12 + i * 1.7)
+                tw = math.sin(self.anim_tick * 0.06 + i * 1.7)
                 if tw > 0.3:
                     r = 5.5 * u * tw
                     px, py = cx + gx * u, cy_b + gy * u
