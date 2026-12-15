@@ -146,22 +146,6 @@ LEGENDARY_STAR_PALETTES = {
 }
 
 
-def get_legendary_gradient_bundle(leg_lv: int, anim_tick: int) -> dict:
-    spec = LEGENDARY_STAR_PALETTES[min(5, max(0, int(leg_lv)))]
-    phase, b_pal, a_pal = anim_tick * spec["speed"], spec["base"], spec["accent"]
-    return {
-        "col_main": sample_gradient(b_pal, phase),
-        "col_top":  sample_gradient(b_pal, phase + 0.18),
-        "col_mid":  sample_gradient(b_pal, phase + 0.36),
-        "col_sub":  sample_gradient(b_pal, phase + 0.54),
-        "col_core": sample_gradient(b_pal, phase + 0.72),
-        "acc_main": sample_gradient(a_pal, phase),
-        "acc_top":  sample_gradient(a_pal, phase + 0.25),
-        "acc_sub":  sample_gradient(a_pal, phase + 0.50),
-        "dark":     spec["dark"],
-    }
-
-
 def replace_with_retry(src: str, dst: str):
     """os.replace. 위젯/백신이 dst를 읽는 순간에는 Windows가 거부(WinError 5)하므로 잠깐 다시 시도."""
     for attempt in range(10):
@@ -241,11 +225,12 @@ def get_rank_info(total_mins: int, anim_tick: int = 0, server_rank: int = None):
             leg_step, cur_in_leg = 1000, max(0, mins - 9000) % 1000 or 1000
 
         full_name = "Legendary" if leg_lv == 0 else f"Legendary ★{leg_lv}"
-        grad = get_legendary_gradient_bundle(leg_lv, anim_tick)
+        spec = LEGENDARY_STAR_PALETTES[leg_lv]
+        phase = anim_tick * spec["speed"]
         return {
             **leg_base, "leg_lv": leg_lv, "full_name": full_name, "badge_text": full_name.upper(),
-            "base_color": grad["col_main"], "accent_color": grad["acc_main"], "dark_color": grad["dark"],
-            "grad": grad, "cur_lp": apex_lp, "req_lp": leg_step,
+            "base_color": sample_gradient(spec["base"], phase), "accent_color": sample_gradient(spec["accent"], phase),
+            "dark_color": spec["dark"], "cur_lp": apex_lp, "req_lp": leg_step,
         }, cur_in_leg, leg_step, mins
 
     can_gm = mins >= 4200 and (server_rank is None or server_rank <= GM_RANK_CUT)
@@ -439,6 +424,23 @@ def minutes_at_rank(rank: int, n_pop: int, s_eff: float) -> int:
 
 
 EXACT_RANK_CUTOFF = 100  # 서버 100위 이내부터는 정확한 등수로 표기
+
+
+def server_rank_for(rp: int, n_pop: int, s_eff: float, slot_rp_mods: dict = None) -> int:
+    """rp점의 서버 순위. 배틀로 점수가 바뀐 슬롯(slot_rp_mods)이 나를 넘나든 만큼 보정한다."""
+    approx = int(n_pop * frac_above_minutes(rp, s_eff)) + 1
+    lo, hi = max(1, approx - 25), min(n_pop - 1, approx + 25)
+    rank = next((s for s in range(lo, hi + 1) if rp >= minutes_at_rank(s, n_pop, s_eff)), hi + 1)
+    for sk, mod in (slot_rp_mods or {}).items():
+        if not str(sk).isdigit() or not mod:
+            continue
+        base_m = minutes_at_rank(int(sk), n_pop, s_eff)
+        mod_m = max(0, base_m + int(mod))
+        if base_m > rp >= mod_m:
+            rank -= 1
+        elif base_m <= rp < mod_m:
+            rank += 1
+    return max(1, min(n_pop - 10, rank))
 
 
 def format_server_rank(rank: int, n_pop: int, rp: int = None) -> str:
@@ -717,25 +719,7 @@ class StudyTrackerApp:
         if my_mins is None:
             my_mins = self.get_season_minutes()
         n_pop, s_eff = self._server_params()
-        approx = int(n_pop * frac_above_minutes(my_mins, s_eff)) + 1
-        lo = max(1, approx - 25)
-        hi = min(n_pop - 1, approx + 25)
-        rank = hi + 1
-        for s in range(lo, hi + 1):
-            if my_mins >= minutes_at_rank(s, n_pop, s_eff):
-                rank = s
-                break
-        for sk, mod in self.data.get("slot_rp_mods", {}).items():
-            if not str(sk).isdigit() or not mod:
-                continue
-            sr = int(sk)
-            base_m = minutes_at_rank(sr, n_pop, s_eff)
-            mod_m = max(0, base_m + int(mod))
-            if base_m > my_mins >= mod_m:
-                rank -= 1
-            elif base_m <= my_mins < mod_m:
-                rank += 1
-        rank = max(1, min(n_pop - 10, rank))
+        rank = server_rank_for(my_mins, n_pop, s_eff, self.data.get("slot_rp_mods"))
         return rank, n_pop, rank / n_pop * 100.0
 
     def _adjust_slot_rp(self, slot_rank: int, delta_rp: int):
@@ -1965,7 +1949,7 @@ class StudyTrackerApp:
             return
         slot_rank, rv_name = snap["slot_rank"], snap["rv_name"]
         rv_today_min, rv_target_min = snap["rv_today_min"], snap["target_min"]
-        rv_live_rp, rv_base_target = snap["rv_live_rp"], snap["rv_base_target_min"]
+        rv_live_rp = snap["rv_live_rp"]
         my_today_min, added_since_start = snap["my_today_min"], snap["my_added_min"]
         wager, win_rp, can_instant_win = snap["wager"], snap["win_rp"], snap["can_win"]
         my_mins = self.get_season_minutes()
@@ -3404,7 +3388,6 @@ class StudyTrackerApp:
         self.mini_timer_lbl.configure(text=hms_str, fg=fg_col)
         self.canvas_container.configure(highlightbackground=rk["base_color"] if self.is_running else BORDER_COL)
 
-        cur_season = int(self.data.get("season", 1))
         my_name = (self.data.get("character_name") or "나").strip() or "나"
 
         self.my_profile_name_lbl.configure(text=my_name, fg=TEXT_MAIN)
@@ -3571,7 +3554,7 @@ class StudyTrackerApp:
         my_mins = self.get_season_minutes()
         my_rk, _, _, _ = get_rank_info(my_mins, self.anim_tick, server_rank=my_srv_rank)
         rank_badge = format_server_rank(my_srv_rank, n_pop, my_mins)
-        day_num, week_num, _ = self.get_season_day_info()
+        day_num, _, _ = self.get_season_day_info()
 
         # 보기 모드 버튼 하이라이트 갱신 (내 점수 근처 vs Legendary TOP 100)
         if self.lb_filter_mode == "nearby":
@@ -3684,10 +3667,8 @@ class StudyTrackerApp:
         rv_name = snap["rv_name"]
         rv_today_m = snap["rv_today_min"]
         my_today_m = snap["my_today_min"]
-        my_added_m = snap["my_added_min"]
         target_m = snap["target_min"]
         win_rp = snap["win_rp"]
-        wager = snap["wager"]
         rv_live_rp = snap["rv_live_rp"]
 
         card = tk.Frame(

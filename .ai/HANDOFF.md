@@ -38,3 +38,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Toned down emblem animation (slower, narrower hue swing, dimmer beam/waves, fixed background).
 - Files: `emblem.py`, `study_tracker.py`, `tests/test_emblem.py`
 - Not verified / next: Restart needed; not pushed.
+
+## 2026-12-15 - Claude Code
+- Done: Cleanup: removed the unused standalone study widget app (kept the read-only functions the calendar uses), deduped server rank math, removed unused gradient bundle/locals.
+- Files: `study_widget/study_widget.py`, `study_tracker.py`, `tests/test_study_widget.py`
+- Not verified / next: `docs/index.html` and calendar internals not reviewed for size. Not pushed.

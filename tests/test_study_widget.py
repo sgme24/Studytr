@@ -21,7 +21,6 @@ class TestStudyWidget(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.data_file = os.path.join(self.tmp, "study_data.json")
-        self.cfg_file = os.path.join(self.tmp, "widget_config.json")
         self._orig_st_data = st.DATA_FILE
         st.DATA_FILE = self.data_file
         self.roots = []
@@ -75,42 +74,14 @@ class TestStudyWidget(unittest.TestCase):
         self.assertTrue(snap_live["is_running"])
         self.assertEqual(snap_live["today_sec"], 3625)
 
-    def test_widget_renders_emblem_and_never_writes_study_data(self):
-        r = self._new_root()
-        app = sw.StudyWidgetApp(
-            r, data_file=self.data_file, config_file=self.cfg_file,
-            alive_fn=lambda: False, headless=True,
-        )
-        self.assertFalse(os.path.exists(self.data_file))
-        self.assertGreater(len(app.emblem_cv.find_all()), 5)
-        self.assertEqual(app.toggle_btn.cget("text"), "▶ 시작")
-        app.open_settings_dialog()
-        app.save_config()
-        self.assertTrue(os.path.exists(self.cfg_file))
-        self.assertFalse(os.path.exists(self.data_file))
-
-    def test_corrupt_widget_config_backed_up(self):
-        with open(self.cfg_file, "w", encoding="utf-8") as f:
-            f.write('{"opacity": 0.8')
-        r = self._new_root()
-        app = sw.StudyWidgetApp(
-            r, data_file=self.data_file, config_file=self.cfg_file,
-            alive_fn=lambda: False, headless=True,
-        )
-        baks = [n for n in os.listdir(self.tmp) if ".broken-" in n]
-        self.assertEqual(len(baks), 1)
-        self.assertIsNotNone(app.load_warning)
-
-    def test_battle_gap_shown_and_tracker_writes_it(self):
+    def test_battle_gap_passed_through_and_tracker_writes_it(self):
         today = datetime.date.today().strftime("%Y-%m-%d")
         with open(self.data_file, "w", encoding="utf-8") as f:
             json.dump({"records": {today: {"seconds": 90 * 60}},
                        "active_battle": {"date": today, "slot_rank": 1, "wager_rp": 60, "win_rp": 120}}, f)
         with open(self.data_file + ".status", "w", encoding="utf-8") as f:
             json.dump({"date": today, "battle": {"rival": "R", "rv_min": 120, "target_min": 300}}, f)
-        app = sw.StudyWidgetApp(self._new_root(), data_file=self.data_file, config_file=self.cfg_file,
-                                alive_fn=lambda: False, headless=True)
-        self.assertEqual(app.sub_lbl.cget("text"), "⚔ R -30m")
+        self.assertEqual(sw.compute_tracker_snapshot(self.data_file)["battle"]["rival"], "R")
 
         st.StudyTrackerApp(self._new_root())  # 본체가 실제 배틀 격차를 .status에 기록
         with open(self.data_file + ".status", encoding="utf-8") as f:
