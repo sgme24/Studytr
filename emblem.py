@@ -3,6 +3,8 @@
 좌표 단위: 방패 중심 (0, 0), 전체가 대략 x ±104, y -98..76 안에 들어온다.
 """
 
+import colorsys
+
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 SIZE_W, SIZE_H = 216, 180  # 단위 좌표계의 캔버스 크기
@@ -25,6 +27,20 @@ LEGEND_PALETTES = {
 def _mix(a: str, b: str, t: float) -> str:
     ca, cb = ImageColor.getrgb(a), ImageColor.getrgb(b)
     return "#%02X%02X%02X" % tuple(round(x + (y - x) * t) for x, y in zip(ca, cb))
+
+
+def shift_color(color: str, turn: float) -> str:
+    """색상환을 turn바퀴(0~1) 돌린 색."""
+    h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in ImageColor.getrgb(color)))
+    return "#%02X%02X%02X" % tuple(round(c * 255) for c in colorsys.hsv_to_rgb((h + turn) % 1.0, s, v))
+
+
+def shift_image(im: Image.Image, turn: float) -> Image.Image:
+    """휘장 전체의 색상을 돌린다. 흰색·외곽선(채도/명도가 낮은 곳)은 거의 그대로, 투명도는 유지."""
+    h, s, v = im.convert("RGB").convert("HSV").split()
+    out = Image.merge("HSV", (h.point(lambda x: (x + round(turn * 256)) % 256), s, v)).convert("RGBA")
+    out.putalpha(im.getchannel("A"))
+    return out
 
 
 def palette_for(rk: dict) -> tuple:

@@ -182,6 +182,7 @@ def resort_by_minutes(entries: list):
 
 
 _EMBLEM_CACHE = {}
+HUE_STEPS = 60  # 색 변화 단계 수 (단계마다 이미지를 한 번만 만든다)
 
 
 class ReusingCanvas(tk.Canvas):
@@ -4211,6 +4212,10 @@ class StudyTrackerApp:
 
         rk, _, _, _ = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         light, mid, deep, hot = emblem.palette_for(rk)
+        hue = 0
+        if rk["tier_idx"] == 6:  # 전설: 휘장과 효과 전체가 8초에 한 바퀴 색이 돈다
+            hue = (self.anim_tick // 4) % HUE_STEPS
+            light, mid, deep, hot = (emblem.shift_color(x, hue / HUE_STEPS) for x in (light, mid, deep, hot))
         bg = _mix("#0C0C0C", deep, 0.16)
         c.configure(bg=bg)
 
@@ -4222,19 +4227,6 @@ class StudyTrackerApp:
 
         # 휘장 뒤 효과. Tk는 반투명이 없어 배경색과 섞어 옅게 만든다
         t_idx = rk["tier_idx"]
-        rainbow = LEGENDARY_STAR_PALETTES[5]["base"]
-
-        def prism(phase, fallback):  # 전설은 무지개색이 흐르고, 그 아래 티어는 티어색 그대로
-            return sample_gradient(rainbow, self.anim_tick * 0.008 + phase) if t_idx == 6 else fallback
-
-        if t_idx == 6:  # 전설: 회전하는 프리즘 광선
-            reach = math.hypot(w, h)
-            for i in range(14):
-                a = self.anim_tick * 0.006 + i * math.tau / 14
-                c.create_polygon(cx, cy_b,
-                                 cx + math.cos(a - 0.09) * reach, cy_b + math.sin(a - 0.09) * reach,
-                                 cx + math.cos(a + 0.09) * reach, cy_b + math.sin(a + 0.09) * reach,
-                                 fill=_mix(bg, prism(i / 14, mid), 0.24), outline="")
         if t_idx == 6:  # 전설: 빛기둥
             pulse = 1 + math.sin(self.anim_tick * 0.1) * 0.18
             for half, col in ((34, _mix(bg, mid, 0.22)), (20, _mix(bg, mid, 0.45)),
@@ -4244,7 +4236,7 @@ class StudyTrackerApp:
             for i in range(3):
                 prog = ((self.anim_tick * 1.6 + i * 38) % 114) / 114.0
                 r = (36 + prog * 100) * u
-                c.create_oval(cx - r, cy_b - r, cx + r, cy_b + r, outline=_mix(prism(i / 3, light), bg, prog),
+                c.create_oval(cx - r, cy_b - r, cx + r, cy_b + r, outline=_mix(light, bg, prog),
                               width=max(1, int(3.5 * sc * (1 - prog))))
         if t_idx >= 2:  # 엘리트 이상: 아래에서 올라오는 빛 입자 (공부 중이면 더 많고 빠르게)
             count = t_idx * (3 if self.is_running else 1)
@@ -4254,9 +4246,9 @@ class StudyTrackerApp:
                 py = cy + (80 - prog * 170) * u
                 r = 4.2 * u * math.sin(math.pi * prog)
                 c.create_polygon(px, py - r * 1.5, px + r, py, px, py + r * 1.5, px - r, py,
-                                 fill=prism(i / count, light if i % 2 else hot), outline="")
+                                 fill=light if i % 2 else hot, outline="")
 
-        self._draw_codm_rank_emblem(c, cx, cy_b, rk, u)
+        self._draw_codm_rank_emblem(c, cx, cy_b, rk, u, hue)
 
         # 전설: 방패 둘레의 작은 반짝임 (공부 중일 때만)
         if rk["tier_idx"] == 6 and self.is_running:
@@ -4313,18 +4305,21 @@ class StudyTrackerApp:
                 new_ft.append(ft)
         self.floating_texts = new_ft
 
-    def _draw_codm_rank_emblem(self, c: tk.Canvas, cx: float, cy: float, rk: dict, sc: float):
+    def _draw_codm_rank_emblem(self, c: tk.Canvas, cx: float, cy: float, rk: dict, sc: float, hue: int = 0):
         """방패 중심을 (cx, cy)에 두고 휘장 이미지를 올린다. 이미지는 모양·크기별로 한 번만 만든다."""
         if not isinstance(c, ReusingCanvas):
             cy += 11 * sc  # 작은 아이콘은 방패가 아니라 그림 전체를 가운데에 둔다
         # c.tk: PhotoImage는 만든 Tk 안에서만 쓸 수 있다. 캘린더·공부 위젯도 이 함수를 빌려 쓴다.
-        key = (c.tk, rk["tier_idx"], int(rk.get("leg_lv", 0)), rk["sub_idx"], rk["sub_roman"], round(sc, 2))
+        key = (c.tk, rk["tier_idx"], int(rk.get("leg_lv", 0)), rk["sub_idx"], rk["sub_roman"], round(sc, 2), hue)
         photo = _EMBLEM_CACHE.get(key)
         if photo is None:
-            if len(_EMBLEM_CACHE) >= 64:  # 창 크기를 바꿀 때마다 새 크기가 쌓이는 것을 막는다
+            if len(_EMBLEM_CACHE) >= 3 * HUE_STEPS:  # 창 크기를 바꿀 때마다 새 크기가 쌓이는 것을 막는다
                 _EMBLEM_CACHE.clear()
-            photo = _EMBLEM_CACHE[key] = ImageTk.PhotoImage(emblem.render_emblem(rk, key[-1]), master=c)
-        dx, dy = emblem.image_center_offset(key[-1])
+            im = emblem.render_emblem(rk, round(sc, 2))
+            if hue:
+                im = emblem.shift_image(im, hue / HUE_STEPS)
+            photo = _EMBLEM_CACHE[key] = ImageTk.PhotoImage(im, master=c)
+        dx, dy = emblem.image_center_offset(round(sc, 2))
         item = c.create_image(cx + dx, cy + dy, image=photo)
         c.emblem_photo = photo  # 캐시를 비워도 화면의 이미지는 남게 참조 유지
         return item

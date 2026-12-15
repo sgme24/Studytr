@@ -17,6 +17,13 @@ class TestEmblem(unittest.TestCase):
             images[rk["full_name"]] = im.tobytes()
         self.assertEqual(len(set(images.values())), len(images))
 
+    def test_hue_shift_changes_color_not_shape(self):
+        im = emblem.render_emblem(st.get_rank_info(8500)[0], 1.0)
+        shifted = emblem.shift_image(im, 0.5)
+        self.assertEqual(shifted.getchannel("A").tobytes(), im.getchannel("A").tobytes())
+        self.assertNotEqual(shifted.tobytes(), im.tobytes())
+        self.assertEqual(emblem.shift_color("#FF0000", 0.5), "#00FFFF")
+
 
 if __name__ == "__main__":
     unittest.main()
