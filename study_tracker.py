@@ -4211,13 +4211,50 @@ class StudyTrackerApp:
 
         rk, _, _, _ = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         light, mid, deep, hot = emblem.palette_for(rk)
-        c.configure(bg=_mix("#0C0C0C", deep, 0.16))
+        bg = _mix("#0C0C0C", deep, 0.16)
+        c.configure(bg=bg)
 
         cx = w * 0.5
         cy = h * 0.5
         u = min(w / 220.0, h / 196.0)  # 휘장 좌표 1단위의 픽셀 수
         bob = math.sin(self.anim_tick * (0.12 if self.is_running else 0.05)) * (2.2 if self.is_running else 1.0) * sc
         cy_b = cy + 2 * u + bob
+
+        # 휘장 뒤 효과. Tk는 반투명이 없어 배경색과 섞어 옅게 만든다
+        t_idx = rk["tier_idx"]
+        rainbow = LEGENDARY_STAR_PALETTES[5]["base"]
+
+        def prism(phase, fallback):  # 전설은 무지개색이 흐르고, 그 아래 티어는 티어색 그대로
+            return sample_gradient(rainbow, self.anim_tick * 0.008 + phase) if t_idx == 6 else fallback
+
+        if t_idx == 6:  # 전설: 회전하는 프리즘 광선
+            reach = math.hypot(w, h)
+            for i in range(14):
+                a = self.anim_tick * 0.006 + i * math.tau / 14
+                c.create_polygon(cx, cy_b,
+                                 cx + math.cos(a - 0.09) * reach, cy_b + math.sin(a - 0.09) * reach,
+                                 cx + math.cos(a + 0.09) * reach, cy_b + math.sin(a + 0.09) * reach,
+                                 fill=_mix(bg, prism(i / 14, mid), 0.24), outline="")
+        if t_idx == 6:  # 전설: 빛기둥
+            pulse = 1 + math.sin(self.anim_tick * 0.1) * 0.18
+            for half, col in ((34, _mix(bg, mid, 0.22)), (20, _mix(bg, mid, 0.45)),
+                              (9, _mix(bg, light, 0.55)), (3, _mix(bg, light, 0.9))):
+                c.create_rectangle(cx - half * u * pulse, 0, cx + half * u * pulse, h, fill=col, outline="")
+        if t_idx >= 4:  # 마스터 이상: 퍼져나가는 파동
+            for i in range(3):
+                prog = ((self.anim_tick * 1.6 + i * 38) % 114) / 114.0
+                r = (36 + prog * 100) * u
+                c.create_oval(cx - r, cy_b - r, cx + r, cy_b + r, outline=_mix(prism(i / 3, light), bg, prog),
+                              width=max(1, int(3.5 * sc * (1 - prog))))
+        if t_idx >= 2:  # 엘리트 이상: 아래에서 올라오는 빛 입자 (공부 중이면 더 많고 빠르게)
+            count = t_idx * (3 if self.is_running else 1)
+            for i in range(count):
+                prog = (self.anim_tick * (0.016 if self.is_running else 0.007) * (1 + i % 3 * 0.3) + i * 0.618) % 1.0
+                px = cx + ((i * 0.381) % 1.0 - 0.5) * 200 * u
+                py = cy + (80 - prog * 170) * u
+                r = 4.2 * u * math.sin(math.pi * prog)
+                c.create_polygon(px, py - r * 1.5, px + r, py, px, py + r * 1.5, px - r, py,
+                                 fill=prism(i / count, light if i % 2 else hot), outline="")
 
         self._draw_codm_rank_emblem(c, cx, cy_b, rk, u)
 
