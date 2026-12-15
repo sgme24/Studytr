@@ -4213,8 +4213,8 @@ class StudyTrackerApp:
         rk, _, _, _ = self.get_my_rank_info(self.get_season_minutes(), self.anim_tick)
         light, mid, deep, hot = emblem.palette_for(rk)
         hue = 0
-        if rk["tier_idx"] == 6:  # 전설: 휘장과 효과 전체가 8초에 한 바퀴 색이 돈다
-            hue = (self.anim_tick // 4) % HUE_STEPS
+        if rk["tier_idx"] == 6:  # 전설: 휘장과 효과의 색이 성급에 따라 다른 폭으로 바뀐다
+            hue = round(emblem.hue_turn(int(rk.get("leg_lv", 0)), self.anim_tick) * HUE_STEPS) % HUE_STEPS
             light, mid, deep, hot = (emblem.shift_color(x, hue / HUE_STEPS) for x in (light, mid, deep, hot))
         bg = _mix("#0C0C0C", deep, 0.16)
         c.configure(bg=bg)

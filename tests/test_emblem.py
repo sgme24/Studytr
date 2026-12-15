@@ -24,6 +24,15 @@ class TestEmblem(unittest.TestCase):
         self.assertNotEqual(shifted.tobytes(), im.tobytes())
         self.assertEqual(emblem.shift_color("#FF0000", 0.5), "#00FFFF")
 
+    def test_each_star_level_changes_color_by_its_own_range(self):
+        spans = []
+        for lv in range(6):
+            turns = [emblem.hue_turn(lv, t) for t in range(600)]
+            spans.append(max(turns) - min(turns))
+        self.assertEqual(spans[0], 0)
+        self.assertEqual(spans, sorted(spans))
+        self.assertEqual(len(set(spans)), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

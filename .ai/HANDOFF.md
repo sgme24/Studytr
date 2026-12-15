@@ -28,3 +28,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Replaced prism rays with a whole-emblem hue cycle for Legendary (60 cached frames, 8s loop; memory flat at ~60MB).
 - Files: `emblem.py`, `study_tracker.py`, `tests/test_emblem.py`
 - Not verified / next: Restart needed; not pushed.
+
+## 2026-12-15 - Claude Code
+- Done: Legendary color cycle now differs by star level (small swing at star 1, wider to star 4, full rainbow at star 5).
+- Files: `emblem.py`, `study_tracker.py`, `tests/test_emblem.py`
+- Not verified / next: Restart needed; not pushed.

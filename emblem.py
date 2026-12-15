@@ -4,6 +4,7 @@
 """
 
 import colorsys
+import math
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
@@ -41,6 +42,19 @@ def shift_image(im: Image.Image, turn: float) -> Image.Image:
     out = Image.merge("HSV", (h.point(lambda x: (x + round(turn * 256)) % 256), s, v)).convert("RGBA")
     out.putalpha(im.getchannel("A"))
     return out
+
+
+# 성급별 색 변화: (기본색에서 벗어나는 폭(색상환 비율), 왕복 주기 틱). ★5만 한 바퀴를 다 돈다.
+HUE_SWING = {1: (0.05, 300), 2: (0.09, 270), 3: (0.15, 240), 4: (0.28, 210)}
+RAINBOW_PERIOD = 240
+
+
+def hue_turn(leg_lv: int, tick: int) -> float:
+    """전설 ★leg_lv 휘장이 tick 시점에 색상환을 돌린 양 (-0.5 ~ 1.0바퀴)."""
+    if leg_lv >= 5:
+        return (tick % RAINBOW_PERIOD) / RAINBOW_PERIOD
+    swing, period = HUE_SWING.get(leg_lv, (0.0, 1))
+    return swing * math.sin(tick * math.tau / period)
 
 
 def palette_for(rk: dict) -> tuple:
