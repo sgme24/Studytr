@@ -654,7 +654,7 @@ class StudyWidgetApp:
             col = st._mix(BG_CARD, rk["dark_color"], (6 - i) / 6.0)
             c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=col, outline="")
 
-        st.StudyTrackerApp._draw_codm_rank_emblem(self, c, cx, cy, rk, 0.50 * self.dpi_scale)
+        st.StudyTrackerApp._draw_codm_rank_emblem(self, c, cx, cy, rk, 0.45 * self.dpi_scale)
 
         # 하단 서버 등수 배지
         plate_y = h - self.S(18)

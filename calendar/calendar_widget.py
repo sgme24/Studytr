@@ -1118,7 +1118,7 @@ class CalendarWidgetApp:
             for i in range(5, 0, -1):
                 r = self.S(10 + i * 6)
                 c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=st._mix("#141416", rk["dark_color"], (6 - i) / 6.0), outline="")
-            st.StudyTrackerApp._draw_codm_rank_emblem(self, c, cx, cy, rk, 0.44 * self.dpi_scale)
+            st.StudyTrackerApp._draw_codm_rank_emblem(self, c, cx, cy, rk, 0.40 * self.dpi_scale)
             py = h - self.S(14)
             c.create_rectangle(self.S(8), py - self.S(8), w - self.S(8), py + self.S(8), fill=BG_OUTER, outline=st._mix(GRID_BORDER, acc, 0.35), width=1)
             c.create_text(cx, py, text=snap["rank_label"], font=(FONT_NAME, 8, "bold"), fill=acc)

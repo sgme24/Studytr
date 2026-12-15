@@ -43,3 +43,8 @@ Antigravity와 Claude Code가 작업을 이어받기 위한 공유 로그입니�
 - Done: Badge redesign mockups for Legendary 3-star (Pillow re-render vs Antigravity image); no app code changed, not committed.
 - Files: `.worktrees/claude/mockups/`
 - Not verified / next: Waiting for the user to choose.
+
+## 2026-12-15 - Claude Code
+- Done: New flat cel-shaded emblem for all tiers (user-approved mockup), rendered once by Pillow (new dependency); old canvas effects removed.
+- Files: `emblem.py`, `study_tracker.py`, `calendar/calendar_widget.py`, `study_widget/study_widget.py`, `requirements.txt`, `tests/test_emblem.py`
+- Not verified / next: Calendar/study widget docks not checked on screen. Restart needed; not pushed. `mockups/` left untracked.
